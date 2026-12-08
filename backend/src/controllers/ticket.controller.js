@@ -68,13 +68,14 @@ exports.scanTicket = async (req, res) => {
       await connection.rollback();
 
       // Catat log kesalahan event
-      try {
-        await pool.query(
-          `INSERT INTO ticket_scan_logs (ticket_id, concert_id, scanned_by, scan_result, notes)
-           VALUES (?, ?, ?, 'INVALID_EVENT', ?)`,
-          [ticket.id, ticket.concert_id, req.user.id, `Tiket milik konser ${ticket.concert_id}, bukan ${concert_id}`]
-        );
-      } catch (e) {}
+      
+await connection.query(
+  `INSERT INTO ticket_scan_logs
+    (ticket_id, concert_id, scanned_by, scan_result, notes)
+   VALUES (?, ?, ?, 'SUCCESS', 'Check-in berhasil')`,
+  [ticket.id, ticket.concert_id, req.user.id]
+);
+
 
       return res.status(400).json({
         success: false,

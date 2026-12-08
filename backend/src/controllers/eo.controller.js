@@ -1,645 +1,1112 @@
-const pool = require('../config/database');
+﻿const pool = require('../config/database');
+// =====================================================
+// HELPER KEUANGAN EO
+// =====================================================
 
-/**
- * USER mengajukan diri sebagai Event Organizer
- */
+const MIN_WITHDRAWAL = 10000;
+
+async function getEOFinancialSummary(connection, eoId) {
+  const [[revenue]] = await connection.query(
+    `SELECT
+       COALESCE(SUM(gross_amount), 0) AS total_gross,
+       COALESCE(SUM(platform_fee_amount), 0) AS total_fee,
+       COALESCE(SUM(eo_net_amount), 0) AS total_net
+     FROM order_revenues
+     WHERE eo_id = ?`,
+    [eoId]
+  );
+
+  const [[withdrawals]] = await connection.query(
+    `SELECT
+       COALESCE(SUM(
+         CASE WHEN status = 'SUCCESS' THEN amount ELSE 0 END
+       ), 0) AS total_withdrawn,
+       COALESCE(SUM(
+         CASE WHEN status = 'PENDING' THEN amount ELSE 0 END
+       ), 0) AS total_pending
+     FROM withdrawals
+     WHERE eo_id = ?`,
+    [eoId]
+  );
+
+  const totalGross = Number(revenue.total_gross || 0);
+  const totalFee = Number(revenue.total_fee || 0);
+  const totalNet = Number(revenue.total_net || 0);
+  const totalWithdrawn = Number(withdrawals.total_withdrawn || 0);
+  const totalPending = Number(withdrawals.total_pending || 0);
+
+  return {
+    total_gross: totalGross,
+    platform_fee: totalFee,
+    total_net: totalNet,
+    total_withdrawn: totalWithdrawn,
+    pending_withdrawal: totalPending,
+    available_to_withdraw: Math.max(
+      0,
+      totalNet - totalWithdrawn - totalPending
+    )
+  };
+}
+
+// =====================================================
+// PENGAJUAN EO
+// =====================================================
+
 exports.submitApplication = async (req, res) => {
-  const connection = await pool.getConnection();
-
-  try {
-    const {
-      organization_name,
-      organization_type,
-      responsible_name,
-      phone,
-      address,
-      website,
-      social_media,
-      description,
-      experiences
-    } = req.body;
-
-    if (
-      !organization_name ||
-      !responsible_name ||
-      !phone ||
-      !address
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Data pengajuan wajib belum lengkap (Nama Organisasi, Penanggung Jawab, Telepon, dan Alamat)'
-      });
-    }
-
-    await connection.beginTransaction();
-
-    // Periksa apakah sudah ada pengajuan yang aktif
-    const [existing] = await connection.query(
-      `SELECT id, status
-       FROM eo_applications
-       WHERE user_id = ?
-       ORDER BY id DESC
-       LIMIT 1
-       FOR UPDATE`,
-      [req.user.id]
-    );
-
-    if (
-      existing.length &&
-      ['PENDING', 'UNDER_REVIEW', 'APPROVED'].includes(existing[0].status)
-    ) {
-      await connection.rollback();
-
-      return res.status(409).json({
-        success: false,
-        message: `Kamu sudah memiliki pengajuan EO dengan status ${existing[0].status}`
-      });
-    }
-
-    const [result] = await connection.query(
-      `INSERT INTO eo_applications (
-        user_id,
-        organization_name,
-        organization_type,
-        responsible_name,
-        phone,
-        address,
-        website,
-        social_media,
-        description,
-        status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
-      [
-        req.user.id,
-        String(organization_name).trim(),
-        organization_type ? String(organization_type).trim() : null,
-        String(responsible_name).trim(),
-        String(phone).trim(),
-        String(address).trim(),
-        website ? String(website).trim() : null,
-        social_media ? String(social_media).trim() : null,
-        description ? String(description).trim() : null
-      ]
-    );
-
-    const applicationId = result.insertId;
-
-    // Simpan data pengalaman event
-    let experienceList = experiences || [];
-    if (typeof experienceList === 'string') {
-      try {
-        experienceList = JSON.parse(experienceList);
-      } catch (e) {
-        experienceList = [];
-      }
-    }
-
-    if (Array.isArray(experienceList)) {
-      for (const item of experienceList) {
-        if (item && item.event_name) {
-          await connection.query(
-            `INSERT INTO eo_application_experiences (
-              application_id,
-              event_name,
-              event_date,
-              event_location,
-              organizer_role,
-              evidence_url,
-              description
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              applicationId,
-              item.event_name,
-              item.event_date || null,
-              item.event_location || null,
-              item.organizer_role || null,
-              item.evidence_url || null,
-              item.description || null
-            ]
-          );
-        }
-      }
-    }
-
-    // Simpan file dokumen yang diunggah
-    const files = req.files || [];
-    for (const file of files) {
-      await connection.query(
-        `INSERT INTO eo_application_documents (
-          application_id,
-          document_type,
-          original_name,
-          file_path
-        ) VALUES (?, ?, ?, ?)`,
-        [
-          applicationId,
-          file.fieldname || 'document',
-          file.originalname,
-          `/uploads/${file.filename}`
-        ]
-      );
-    }
-
-    await connection.commit();
-
-    res.status(201).json({
-      success: true,
-      message: 'Pengajuan EO berhasil dikirim dan menunggu verifikasi Admin',
-      data: {
-        application_id: applicationId,
-        status: 'PENDING'
-      }
-    });
-  } catch (error) {
-    await connection.rollback();
-
-    console.error('Submit EO application error:', error);
-
-    res.status(500).json({
-      success: false,
-      message: 'Gagal mengirim pengajuan EO'
-    });
-  } finally {
-    connection.release();
-  }
+  return res.status(501).json({
+    success: false,
+    message: 'submitApplication belum diimplementasikan'
+  });
 };
 
-/**
- * Ambil pengajuan EO milik user yang sedang login
- */
 exports.getMyApplication = async (req, res) => {
-  try {
-    const [applications] = await pool.query(
-      `SELECT *
-       FROM eo_applications
-       WHERE user_id = ?
-       ORDER BY created_at DESC
-       LIMIT 1`,
-      [req.user.id]
-    );
-
-    if (!applications.length) {
-      return res.json({
-        success: true,
-        message: 'Belum ada pengajuan EO',
-        data: null
-      });
-    }
-
-    const application = applications[0];
-
-    const [experiences] = await pool.query(
-      `SELECT *
-       FROM eo_application_experiences
-       WHERE application_id = ?`,
-      [application.id]
-    );
-
-    const [documents] = await pool.query(
-      `SELECT id, application_id, document_type, original_name, file_path, file_path AS file_url, created_at
-       FROM eo_application_documents
-       WHERE application_id = ?`,
-      [application.id]
-    );
-
-    res.json({
-      success: true,
-      data: {
-        ...application,
-        experiences,
-        documents
-      }
-    });
-  } catch (error) {
-    console.error('Get my application error:', error);
-
-    res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil pengajuan EO'
-    });
-  }
+  return res.status(501).json({
+    success: false,
+    message: 'getMyApplication belum diimplementasikan'
+  });
 };
 
-/**
- * Ambil profil EO yang sudah terverifikasi
- */
-exports.getEOProfile = async (req, res) => {
-  try {
-    const [applications] = await pool.query(
-      `SELECT
-        ea.*,
-        u.name AS user_name,
-        u.email AS user_email
-       FROM eo_applications ea
-       JOIN users u ON u.id = ea.user_id
-       WHERE ea.user_id = ?
-         AND ea.status = 'APPROVED'
-       ORDER BY ea.id DESC
-       LIMIT 1`,
-      [req.user.id]
-    );
-
-    if (!applications.length) {
-      return res.status(404).json({
-        success: false,
-        message: 'Profil EO belum tersedia atau belum disetujui'
-      });
-    }
-
-    res.json({
-      success: true,
-      data: applications[0]
-    });
-  } catch (error) {
-    console.error('Get EO profile error:', error);
-
-    res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil profil EO'
-    });
-  }
-};
-
-/**
- * Perbarui pengajuan EO jika status NEED_REVISION atau REJECTED
- */
-exports.updateApplication = async (req, res) => {
-  try {
-    const {
-      organization_name,
-      organization_type,
-      responsible_name,
-      phone,
-      address,
-      website,
-      social_media,
-      description
-    } = req.body;
-
-    const [applications] = await pool.query(
-      `SELECT *
-       FROM eo_applications
-       WHERE id = ? AND user_id = ?`,
-      [req.params.id, req.user.id]
-    );
-
-    if (!applications.length) {
-      return res.status(404).json({
-        success: false,
-        message: 'Pengajuan tidak ditemukan'
-      });
-    }
-
-    if (
-      !['PENDING', 'NEED_REVISION', 'REJECTED'].includes(
-        applications[0].status
-      )
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Pengajuan tidak dapat diubah pada status ini'
-      });
-    }
-
-    await pool.query(
-      `UPDATE eo_applications
-       SET organization_name = COALESCE(?, organization_name),
-           organization_type = COALESCE(?, organization_type),
-           responsible_name = COALESCE(?, responsible_name),
-           phone = COALESCE(?, phone),
-           address = COALESCE(?, address),
-           website = COALESCE(?, website),
-           social_media = COALESCE(?, social_media),
-           description = COALESCE(?, description),
-           status = 'PENDING'
-       WHERE id = ?`,
-      [
-        organization_name ?? null,
-        organization_type ?? null,
-        responsible_name ?? null,
-        phone ?? null,
-        address ?? null,
-        website ?? null,
-        social_media ?? null,
-        description ?? null,
-        req.params.id
-      ]
-    );
-
-    res.json({
-      success: true,
-      message: 'Pengajuan EO berhasil diperbarui dan dikirim ulang untuk ditinjau'
-    });
-  } catch (error) {
-    console.error('Update EO application error:', error);
-
-    res.status(500).json({
-      success: false,
-      message: 'Gagal memperbarui pengajuan'
-    });
-  }
-};
-
-/**
- * Ambil daftar pengalaman EO
- */
 exports.getMyExperiences = async (req, res) => {
-  try {
-    const [experiences] = await pool.query(
-      `SELECT e.*
-       FROM eo_application_experiences e
-       JOIN eo_applications a ON a.id = e.application_id
-       WHERE a.user_id = ?
-       ORDER BY e.created_at DESC`,
-      [req.user.id]
-    );
-
-    res.json({
-      success: true,
-      data: experiences
-    });
-  } catch (error) {
-    console.error('Get experiences error:', error);
-
-    res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil pengalaman EO'
-    });
-  }
+  return res.status(501).json({
+    success: false,
+    message: 'getMyExperiences belum diimplementasikan'
+  });
 };
 
-/**
- * Dashboard Statistik EO: Total event, tiket terjual, pendapatan, dan transaksi terbaru
- */
+exports.updateApplication = async (req, res) => {
+  return res.status(501).json({
+    success: false,
+    message: 'updateApplication belum diimplementasikan'
+  });
+};
+
+// =====================================================
+// DASHBOARD DAN PROFIL EO
+// =====================================================
+
 exports.getEODashboard = async (req, res) => {
   try {
     const eoId = req.user.id;
 
-    // 1. Total konser milik EO
-    const [[concertCount]] = await pool.query(
+    const [[concertStats]] = await pool.query(
       `SELECT
-        COUNT(*) AS total_concerts,
-        SUM(status = 'PUBLISHED') AS published_concerts,
-        SUM(status = 'DRAFT') AS draft_concerts,
-        SUM(status = 'CANCELLED') AS cancelled_concerts
+         COUNT(*) AS total_concerts,
+         COALESCE(SUM(status = 'PUBLISHED'), 0) AS published_concerts,
+         COALESCE(SUM(status = 'DRAFT'), 0) AS draft_concerts,
+         COALESCE(SUM(status = 'PENDING_REVIEW'), 0) AS pending_concerts,
+         COALESCE(SUM(status = 'CANCELLED'), 0) AS cancelled_concerts
        FROM concerts
        WHERE eo_id = ?`,
       [eoId]
     );
 
-    // 2. Total tiket terjual dan total peserta untuk konser milik EO
-    const [[ticketStat]] = await pool.query(
+    const [[orderStats]] = await pool.query(
       `SELECT
-        COUNT(et.id) AS tickets_sold,
-        SUM(et.status = 'CHECKED_IN') AS checked_in_attendees
-       FROM e_tickets et
-       JOIN concerts c ON c.id = et.concert_id
-       WHERE c.eo_id = ?
-         AND et.status IN ('VALID', 'CHECKED_IN')`,
-      [eoId]
-    );
-
-    // 3. Total pesanan dan total pendapatan konser milik EO
-    const [[orderStat]] = await pool.query(
-      `SELECT
-        COUNT(DISTINCT o.id) AS total_orders,
-        COALESCE(SUM(o.total_amount), 0) AS total_revenue
+         COUNT(*) AS total_orders,
+         COALESCE(SUM(o.status = 'PAID'), 0) AS paid_orders,
+         COALESCE(SUM(o.status = 'PENDING'), 0) AS pending_orders
        FROM ticket_orders o
-       JOIN concerts c ON c.id = o.concert_id
-       WHERE c.eo_id = ?
-         AND o.status = 'PAID'`,
+       INNER JOIN concerts c ON c.id = o.concert_id
+       WHERE c.eo_id = ?`,
       [eoId]
     );
 
-    // 4. Progress penjualan per konser milik EO
-    const [salesProgress] = await pool.query(
+    const [[ticketStats]] = await pool.query(
       `SELECT
-        c.id,
-        c.title AS event,
-        c.status,
-        c.event_date,
-        COALESCE(
-          (SELECT SUM(tc.quota) FROM ticket_categories tc WHERE tc.concert_id = c.id),
-          c.available_tickets
-        ) AS capacity,
-        COALESCE(
-          (SELECT COUNT(*) FROM e_tickets et WHERE et.concert_id = c.id AND et.status IN ('VALID', 'CHECKED_IN')),
-          0
-        ) AS sold
-       FROM concerts c
-       WHERE c.eo_id = ?
-       ORDER BY c.created_at DESC
-       LIMIT 6`,
+         COUNT(et.id) AS total_tickets,
+         COALESCE(SUM(et.status = 'CHECKED_IN'), 0) AS checked_in_tickets,
+         COALESCE(SUM(et.status = 'VALID'), 0) AS valid_tickets
+       FROM e_tickets et
+       INNER JOIN concerts c ON c.id = et.concert_id
+       WHERE c.eo_id = ?`,
       [eoId]
     );
 
-    // 5. Transaksi / Pesanan terbaru untuk konser milik EO
+    const balance = await getEOFinancialSummary(pool, eoId);
+
     const [recentOrders] = await pool.query(
       `SELECT
-        o.id,
-        o.booking_code,
-        u.name AS customer,
-        u.email AS customer_email,
-        c.title AS event,
-        o.total_amount AS total,
-        o.status,
-        o.created_at AS date
+         o.id,
+         o.booking_code,
+         o.total_amount,
+         o.status,
+         o.created_at,
+         u.name AS customer_name,
+         c.title AS concert_title,
+         (
+           SELECT COALESCE(SUM(oi.quantity), 0)
+           FROM order_items oi
+           WHERE oi.order_id = o.id
+         ) AS total_tickets
        FROM ticket_orders o
-       JOIN concerts c ON c.id = o.concert_id
-       JOIN users u ON u.id = o.user_id
+       INNER JOIN concerts c ON c.id = o.concert_id
+       INNER JOIN users u ON u.id = o.user_id
        WHERE c.eo_id = ?
        ORDER BY o.created_at DESC
-       LIMIT 6`,
+       LIMIT 5`,
       [eoId]
     );
 
-    // PERBAIKAN: Menyelaraskan key (nama properti) dengan yang diminta Frontend
-    const statistics = {
-      totalRevenue: Number(orderStat?.total_revenue || 0),
-      totalTicketsSold: Number(ticketStat?.tickets_sold || 0),
-      totalOrders: Number(orderStat?.total_orders || 0),
-      totalConcerts: Number(concertCount?.total_concerts || 0),
-    };
-
-    res.json({
+    return res.json({
       success: true,
-      // Frontend mengambil data dari dashboardResult.data, jadi kita bungkus di sini
       data: {
-        statistics: statistics,
-        upcomingConcerts: salesProgress, // Memasukkan progress konser ke sini agar terbaca
-        recentOrders: recentOrders,
-      },
-      // Tetap pertahankan format lama agar jika ada file lain yang memakainya tidak rusak
-      stats: {
-        totalKonser: statistics.totalConcerts,
-        tiketTerjual: statistics.totalTicketsSold,
-        totalPesanan: statistics.totalOrders,
-        pendapatan: statistics.totalRevenue,
-        checkedIn: Number(ticketStat?.checked_in_attendees || 0)
-      },
-      salesProgress: salesProgress,
-      recentOrders: recentOrders
+        concerts: concertStats,
+        orders: orderStats,
+        tickets: ticketStats,
+        balance,
+        recent_orders: recentOrders
+      }
     });
   } catch (error) {
     console.error('EO dashboard error:', error);
-    res.status(500).json({
+
+    return res.status(500).json({
       success: false,
-      message: 'Gagal mengambil dashboard EO'
+      message: 'Gagal mengambil dashboard EO',
+      detail: error.message
     });
   }
 };
+exports.getEOProfile = async (req, res) => {
+  return res.status(501).json({
+    success: false,
+    message: 'getEOProfile belum diimplementasikan'
+  });
+};
 
-/**
- * Daftar pesanan untuk konser-konser milik EO ini
- */
+// =====================================================
+// PESANAN EO
+// =====================================================
+
 exports.getEOOrders = async (req, res) => {
   try {
-    const eoId = req.user.id;
-    const { status, concert_id } = req.query;
+    const {
+      status,
+      search,
+      page = 1,
+      limit = 20
+    } = req.query;
 
-    let sql = `
-      SELECT
-        o.*,
-        u.name AS customer_name,
-        u.email AS customer_email,
-        c.title AS concert_title,
-        c.event_date
-      FROM ticket_orders o
-      JOIN concerts c ON c.id = o.concert_id
-      JOIN users u ON u.id = o.user_id
-      WHERE c.eo_id = ?
-    `;
+    const currentPage = Math.max(1, Number(page) || 1);
+    const perPage = Math.min(100, Math.max(1, Number(limit) || 20));
+    const offset = (currentPage - 1) * perPage;
 
-    const params = [eoId];
+    let where = 'WHERE c.eo_id = ?';
+    const params = [req.user.id];
 
-    if (status) {
-      sql += ' AND o.status = ?';
+    if (status && status !== 'SEMUA') {
+      where += ' AND o.status = ?';
       params.push(status);
     }
 
-    if (concert_id) {
-      sql += ' AND o.concert_id = ?';
-      params.push(concert_id);
+    if (search) {
+      where += ` AND (
+        o.booking_code LIKE ?
+        OR u.name LIKE ?
+        OR u.email LIKE ?
+        OR c.title LIKE ?
+      )`;
+
+      const keyword = `%${search}%`;
+      params.push(keyword, keyword, keyword, keyword);
     }
 
-    sql += ' ORDER BY o.created_at DESC';
+    const [[count]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM ticket_orders o
+       INNER JOIN concerts c ON c.id = o.concert_id
+       INNER JOIN users u ON u.id = o.user_id
+       ${where}`,
+      params
+    );
 
-    const [orders] = await pool.query(sql, params);
+    const [orders] = await pool.query(
+      `SELECT
+         o.id,
+         o.booking_code,
+         o.user_id,
+         o.concert_id,
+         o.total_amount,
+         o.status,
+         o.paid_at,
+         o.created_at,
+         u.name AS customer_name,
+         u.email AS customer_email,
+         c.title AS concert_title,
+         c.event_date,
+         c.venue,
+         (
+           SELECT COALESCE(SUM(oi.quantity), 0)
+           FROM order_items oi
+           WHERE oi.order_id = o.id
+         ) AS total_tickets
+       FROM ticket_orders o
+       INNER JOIN concerts c ON c.id = o.concert_id
+       INNER JOIN users u ON u.id = o.user_id
+       ${where}
+       ORDER BY o.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, perPage, offset]
+    );
 
-    res.json({
+    const total = Number(count.total || 0);
+
+    return res.json({
       success: true,
-      total: orders.length,
-      orders,
+      pagination: {
+        total,
+        page: currentPage,
+        limit: perPage,
+        totalPages: Math.ceil(total / perPage)
+      },
       data: orders
     });
   } catch (error) {
     console.error('EO orders error:', error);
-    res.status(500).json({
+
+    return res.status(500).json({
       success: false,
-      message: 'Gagal mengambil data pesanan EO'
+      message: 'Gagal mengambil data pesanan EO',
+      detail: error.message
+    });
+  }
+};
+exports.getEOSalesTickets = async (req, res) => {
+  try {
+    const eoId = req.user.id;
+    const {
+      search = '',
+      ticket_status = 'SEMUA',
+      page = 1,
+      limit = 20
+    } = req.query;
+
+    const currentPage = Math.max(1, Number(page) || 1);
+    const perPage = Math.min(100, Math.max(1, Number(limit) || 20));
+    const offset = (currentPage - 1) * perPage;
+
+    const safeLimit = Math.floor(perPage);
+    const safeOffset = Math.floor(offset);
+
+    const allowedTicketStatuses = [
+      'VALID',
+      'CHECKED_IN',
+      'CANCELLED'
+    ];
+
+    let where = `
+      WHERE c.eo_id = ?
+        AND o.status = 'PAID'
+    `;
+
+    const params = [eoId];
+
+    if (ticket_status && ticket_status !== 'SEMUA') {
+      const normalizedStatus = String(ticket_status).toUpperCase();
+
+      if (!allowedTicketStatuses.includes(normalizedStatus)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Status tiket tidak valid'
+        });
+      }
+
+      where += ' AND et.status = ?';
+      params.push(normalizedStatus);
+    }
+
+    const keyword = String(search).trim();
+
+    if (keyword) {
+      where += ` AND (
+        et.ticket_code LIKE ?
+        OR o.booking_code LIKE ?
+        OR u.name LIKE ?
+        OR u.email LIKE ?
+        OR c.title LIKE ?
+        OR tc.name LIKE ?
+      )`;
+
+      const value = `%${keyword}%`;
+
+      params.push(
+        value,
+        value,
+        value,
+        value,
+        value,
+        value
+      );
+    }
+
+    const paymentJoin = `
+      LEFT JOIN payment_transactions p
+        ON p.id = (
+          SELECT p2.id
+          FROM payment_transactions p2
+          WHERE p2.order_id = o.id
+          ORDER BY p2.id DESC
+          LIMIT 1
+        )
+    `;
+
+    const [[countResult]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM e_tickets et
+       INNER JOIN ticket_orders o ON o.id = et.order_id
+       INNER JOIN concerts c ON c.id = et.concert_id
+       INNER JOIN users u ON u.id = et.user_id
+       INNER JOIN ticket_categories tc
+         ON tc.id = et.ticket_category_id
+       ${paymentJoin}
+       ${where}`,
+      params
+    );
+
+    const [tickets] = await pool.query(
+      `SELECT
+         et.id AS ticket_id,
+         et.ticket_code,
+         et.status AS ticket_status,
+         et.checked_in_at,
+         et.created_at AS ticket_created_at,
+
+         o.id AS order_id,
+         o.booking_code,
+         o.status AS payment_status,
+         o.total_amount AS order_total,
+         o.paid_at,
+
+         u.id AS customer_id,
+         u.name AS customer_name,
+         u.email AS customer_email,
+
+         c.id AS concert_id,
+         c.title AS concert_title,
+         c.event_date,
+         c.event_time,
+         c.venue,
+         c.location,
+
+         tc.id AS category_id,
+         tc.name AS category_name,
+         oi.unit_price,
+
+         p.transaction_id,
+         p.payment_type,
+         p.transaction_status,
+         p.fraud_status,
+         p.gross_amount,
+         p.transaction_time,
+         p.settlement_time,
+
+         COALESCE(
+           p.settlement_time,
+           p.transaction_time,
+           o.paid_at
+         ) AS payment_time
+
+       FROM e_tickets et
+       INNER JOIN ticket_orders o ON o.id = et.order_id
+       INNER JOIN order_items oi ON oi.id = et.order_item_id
+       INNER JOIN concerts c ON c.id = et.concert_id
+       INNER JOIN users u ON u.id = et.user_id
+       INNER JOIN ticket_categories tc
+         ON tc.id = et.ticket_category_id
+       ${paymentJoin}
+       ${where}
+
+       ORDER BY
+         COALESCE(p.settlement_time, p.transaction_time, o.paid_at) DESC,
+         et.id DESC
+
+       LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+      params
+    );
+
+    return res.json({
+      success: true,
+      message: 'Data penjualan tiket berhasil diambil',
+      pagination: {
+        total: Number(countResult.total || 0),
+        page: currentPage,
+        limit: perPage,
+        totalPages: Math.ceil(
+          Number(countResult.total || 0) / perPage
+        )
+      },
+      data: tickets
+    });
+  } catch (error) {
+    console.error('Get EO sales tickets error:', error);
+    console.error('SQL message:', error.sqlMessage || error.message);
+    console.error('SQL code   :', error.code);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil data penjualan tiket',
+      debug: error.sqlMessage || error.message
     });
   }
 };
 
-/**
- * Daftar peserta konser milik EO (untuk absensi / check-in list)
- */
-exports.getEOAttendees = async (req, res) => {
+// =====================================================
+// PENJUALAN EO - DETAIL SATU E-TICKET
+// =====================================================
+
+exports.getEOSalesTicketDetail = async (req, res) => {
   try {
     const eoId = req.user.id;
-    const { concert_id, status } = req.query;
+    const ticketId = Number(req.params.id);
 
-    let sql = `
+    if (!Number.isInteger(ticketId) || ticketId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID tiket tidak valid'
+      });
+    }
+
+    const [tickets] = await pool.query(
+      `SELECT
+         et.id AS ticket_id,
+         et.ticket_code,
+         et.status AS ticket_status,
+         et.checked_in_at,
+         et.created_at AS ticket_created_at,
+
+         o.id AS order_id,
+         o.booking_code,
+         o.status AS payment_status,
+         o.total_amount AS order_total,
+         o.paid_at,
+         o.created_at AS order_created_at,
+
+         u.id AS customer_id,
+         u.name AS customer_name,
+         u.email AS customer_email,
+
+         c.id AS concert_id,
+         c.title AS concert_title,
+         c.event_date,
+         c.event_time,
+         c.venue,
+         c.location,
+
+         tc.id AS category_id,
+         tc.name AS category_name,
+         oi.quantity AS order_quantity,
+         oi.unit_price,
+         oi.subtotal AS item_subtotal,
+
+         p.transaction_id,
+         p.provider AS payment_provider,
+         p.payment_type,
+         p.transaction_status,
+         p.fraud_status,
+         p.gross_amount,
+         p.transaction_time,
+         p.settlement_time,
+
+         COALESCE(
+           p.settlement_time,
+           p.transaction_time,
+           o.paid_at
+         ) AS payment_time
+
+       FROM e_tickets et
+       INNER JOIN ticket_orders o ON o.id = et.order_id
+       INNER JOIN order_items oi ON oi.id = et.order_item_id
+       INNER JOIN concerts c ON c.id = et.concert_id
+       INNER JOIN users u ON u.id = et.user_id
+       INNER JOIN ticket_categories tc
+         ON tc.id = et.ticket_category_id
+
+       LEFT JOIN payment_transactions p
+         ON p.id = (
+           SELECT p2.id
+           FROM payment_transactions p2
+           WHERE p2.order_id = o.id
+           ORDER BY p2.id DESC
+           LIMIT 1
+         )
+
+       WHERE et.id = ?
+         AND c.eo_id = ?
+         AND o.status = 'PAID'
+       LIMIT 1`,
+      [ticketId, eoId]
+    );
+
+    if (!tickets.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Tiket tidak ditemukan atau bukan milik konser EO ini'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Detail tiket berhasil diambil',
+      data: tickets[0]
+    });
+  } catch (error) {
+    console.error('Get EO sales ticket detail error:', error);
+    console.error('SQL message:', error.sqlMessage || error.message);
+    console.error('SQL code   :', error.code);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil detail tiket',
+      debug: error.sqlMessage || error.message
+    });
+  }
+};
+
+// =====================================================
+// PESERTA DAN CHECK-IN
+// =====================================================
+
+
+
+exports.getEOAttendees = async (req, res) => {
+  try {
+    const eoId = req.user?.id;
+
+    if (!eoId) {
+      return res.status(401).json({
+        success: false,
+        message: "Identitas EO tidak ditemukan. Silakan login kembali.",
+      });
+    }
+
+    const sql = `
       SELECT
-        et.id,
+        et.id AS ticket_id,
         et.ticket_code,
         et.status AS ticket_status,
         et.checked_in_at,
+        et.created_at AS ticket_created_at,
+
+        u.id AS user_id,
         u.name AS attendee_name,
         u.email AS attendee_email,
+
         c.id AS concert_id,
         c.title AS concert_title,
+        c.event_date,
+        c.event_time,
+        c.venue,
+
         tc.name AS category_name,
-        o.booking_code
+
+        o.id AS order_id,
+        o.booking_code,
+        o.status AS order_status,
+        o.paid_at,
+
+        oi.unit_price
+
       FROM e_tickets et
-      JOIN concerts c ON c.id = et.concert_id
-      JOIN users u ON u.id = et.user_id
-      JOIN ticket_categories tc ON tc.id = et.ticket_category_id
-      JOIN ticket_orders o ON o.id = et.order_id
+
+      INNER JOIN ticket_orders o
+        ON o.id = et.order_id
+
+      INNER JOIN concerts c
+        ON c.id = et.concert_id
+
+      INNER JOIN users u
+        ON u.id = et.user_id
+
+      INNER JOIN ticket_categories tc
+        ON tc.id = et.ticket_category_id
+
+      LEFT JOIN order_items oi
+        ON oi.id = et.order_item_id
+
+      WHERE
+        c.eo_id = ?
+        AND o.status = 'PAID'
+
+      ORDER BY
+        et.created_at DESC,
+        et.id DESC
+    `;
+
+    const [rows] = await pool.query(sql, [eoId]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Data peserta berhasil diambil.",
+      data: rows,
+      total: rows.length,
+    });
+
+  } catch (error) {
+    console.error("[EO GET ATTENDEES ERROR]", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal mengambil data peserta.",
+      error: process.env.NODE_ENV === "development"
+        ? error.message
+        : undefined,
+    });
+  }
+};
+
+
+exports.getEOScanLogs = async (req, res) => {
+  try {
+    const eoId = Number(req.user?.id);
+
+    // Pastikan identitas EO tersedia.
+    if (!Number.isInteger(eoId) || eoId <= 0) {
+      return res.status(401).json({
+        success: false,
+        message: 'Identitas EO tidak ditemukan'
+      });
+    }
+
+    // Filter konser bersifat opsional.
+    const concertId = req.query.concert_id || req.query.concertId;
+
+    if (
+      concertId !== undefined &&
+      (!/^\d+$/.test(String(concertId)) || Number(concertId) <= 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID konser tidak valid'
+      });
+    }
+
+    let query = `
+      SELECT
+        tsl.id,
+        tsl.ticket_id,
+        tsl.concert_id,
+        tsl.scanned_by,
+        tsl.scan_result,
+        tsl.notes,
+        tsl.created_at,
+
+        et.ticket_code,
+        et.status AS ticket_status,
+
+        attendee.name AS attendee_name,
+        attendee.email AS attendee_email,
+
+        c.title AS concert_title,
+        c.artist,
+
+        tc.name AS category_name,
+
+        scanner.name AS scanned_by_name
+
+      FROM ticket_scan_logs tsl
+
+      INNER JOIN concerts c
+        ON c.id = tsl.concert_id
+
+      INNER JOIN e_tickets et
+        ON et.id = tsl.ticket_id
+
+      LEFT JOIN users attendee
+        ON attendee.id = et.user_id
+
+      LEFT JOIN ticket_categories tc
+        ON tc.id = et.ticket_category_id
+
+      LEFT JOIN users scanner
+        ON scanner.id = tsl.scanned_by
+
       WHERE c.eo_id = ?
     `;
 
     const params = [eoId];
 
-    if (concert_id) {
-      sql += ' AND c.id = ?';
-      params.push(concert_id);
+    if (concertId !== undefined) {
+      query += ` AND tsl.concert_id = ?`;
+      params.push(Number(concertId));
     }
 
-    if (status) {
-      sql += ' AND et.status = ?';
-      params.push(status);
-    }
+    query += `
+      ORDER BY tsl.created_at DESC, tsl.id DESC
+    `;
 
-    sql += ' ORDER BY et.created_at DESC';
+    const [logs] = await pool.query(query, params);
 
-    const [attendees] = await pool.query(sql, params);
-
-    res.json({
+    return res.status(200).json({
       success: true,
-      total: attendees.length,
-      attendees,
-      data: attendees
+      message: 'Riwayat scan tiket berhasil diambil',
+      data: logs
     });
+
   } catch (error) {
-    console.error('EO attendees error:', error);
-    res.status(500).json({
+    console.error('Get EO Scan Logs Error:', error);
+
+    return res.status(500).json({
       success: false,
-      message: 'Gagal mengambil daftar peserta'
+      message: 'Gagal mengambil riwayat scan tiket'
     });
   }
 };
 
-/**
- * Riwayat scan check-in untuk konser milik EO
- */
-exports.getEOScanLogs = async (req, res) => {
+
+// =====================================================
+// PENDAPATAN DAN PENARIKAN EO
+// =====================================================
+
+exports.getRevenue = async (req, res) => {
   try {
-    const eoId = req.user.id;
+    const eoId = req.user?.id;
 
-    let scanLogs = [];
-    try {
-      const [logs] = await pool.query(
-        `SELECT
-          sl.*,
-          c.title AS concert_title,
-          et.ticket_code,
-          u.name AS attendee_name,
-          scanner.name AS scanner_name
-         FROM ticket_scan_logs sl
-         JOIN concerts c ON c.id = sl.concert_id
-         JOIN e_tickets et ON et.id = sl.ticket_id
-         JOIN users u ON u.id = et.user_id
-         LEFT JOIN users scanner ON scanner.id = sl.scanned_by
-         WHERE c.eo_id = ?
-         ORDER BY sl.scanned_at DESC
-         LIMIT 50`,
-        [eoId]
-      );
-      scanLogs = logs;
-    } catch (e) {
-      scanLogs = [];
+    if (!eoId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Identitas EO tidak ditemukan'
+      });
     }
 
-    res.json({
+    const balance = await getEOFinancialSummary(pool, eoId);
+
+    // Riwayat yang disembunyikan EO tidak ditampilkan.
+    // Data aslinya tetap tersimpan di database.
+    const [history] = await pool.query(
+      `SELECT
+         id,
+         amount,
+         status,
+         bank_account,
+         created_at,
+         proof_of_transfer,
+         rejection_reason,
+         is_hidden
+       FROM withdrawals
+       WHERE eo_id = ?
+         AND is_hidden = 0
+       ORDER BY created_at DESC, id DESC`,
+      [eoId]
+    );
+
+    const [revenueHistory] = await pool.query(
+      `SELECT
+         r.id,
+         r.order_id,
+         r.concert_id,
+         r.gross_amount,
+         r.platform_fee_rate,
+         r.platform_fee_amount,
+         r.eo_net_amount,
+         r.created_at,
+         o.booking_code,
+         c.title AS concert_title
+       FROM order_revenues r
+       INNER JOIN ticket_orders o ON o.id = r.order_id
+       INNER JOIN concerts c ON c.id = r.concert_id
+       WHERE r.eo_id = ?
+       ORDER BY r.created_at DESC, r.id DESC
+       LIMIT 100`,
+      [eoId]
+    );
+
+    return res.json({
       success: true,
-      total: scanLogs.length,
-      data: scanLogs
+      message: 'Data keuangan EO berhasil diambil',
+      data: {
+        balance,
+        history,
+        revenue_history: revenueHistory
+      }
     });
   } catch (error) {
-    res.status(500).json({
+    console.error('[EO GET REVENUE ERROR]', error);
+
+    return res.status(500).json({
       success: false,
-      message: 'Gagal mengambil riwayat scan'
+      message: 'Gagal mengambil data pendapatan EO'
     });
   }
 };
+
+// =====================================================
+// PENGAJUAN PENARIKAN
+// =====================================================
+
+exports.requestWithdrawal = async (req, res) => {
+  let connection;
+  let transactionStarted = false;
+
+  try {
+    connection = await pool.getConnection();
+
+    const eoId = req.user?.id;
+    const amount = Number(req.body.amount);
+    const bankAccount = String(req.body.bank_account || '').trim();
+
+    if (!eoId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Identitas EO tidak ditemukan'
+      });
+    }
+
+    if (!Number.isSafeInteger(amount) || amount < MIN_WITHDRAWAL) {
+      return res.status(400).json({
+        success: false,
+        message: 'Minimal penarikan Rp10.000 dan nominal harus berupa angka bulat'
+      });
+    }
+
+    if (!bankAccount) {
+      return res.status(400).json({
+        success: false,
+        message: 'Informasi rekening bank wajib diisi'
+      });
+    }
+
+    if (bankAccount.length > 255) {
+      return res.status(400).json({
+        success: false,
+        message: 'Informasi rekening terlalu panjang'
+      });
+    }
+
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    // Mengunci akun EO agar dua pengajuan bersamaan
+    // tidak menggunakan saldo yang sama.
+    const [users] = await connection.query(
+      `SELECT id
+       FROM users
+       WHERE id = ?
+         AND role = 'EO'
+         AND is_active = 1
+       FOR UPDATE`,
+      [eoId]
+    );
+
+    if (!users.length) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(403).json({
+        success: false,
+        message: 'Akun EO tidak aktif atau tidak memiliki akses'
+      });
+    }
+
+    const balance = await getEOFinancialSummary(connection, eoId);
+
+    if (amount > balance.available_to_withdraw) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(400).json({
+        success: false,
+        message: 'Saldo tidak mencukupi untuk penarikan ini',
+        data: {
+          available_to_withdraw: balance.available_to_withdraw,
+          requested_amount: amount
+        }
+      });
+    }
+
+    const [result] = await connection.query(
+      `INSERT INTO withdrawals
+       (eo_id, amount, bank_account, status)
+       VALUES (?, ?, ?, 'PENDING')`,
+      [eoId, amount, bankAccount]
+    );
+
+    await connection.commit();
+    transactionStarted = false;
+
+    return res.status(201).json({
+      success: true,
+      message: 'Pengajuan penarikan berhasil dikirim dan menunggu persetujuan Admin',
+      data: {
+        id: result.insertId,
+        reference_id: `WD-${result.insertId}`,
+        amount,
+        status: 'PENDING'
+      }
+    });
+  } catch (error) {
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (_) {}
+    }
+
+    console.error('[EO REQUEST WITHDRAWAL ERROR]', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memproses penarikan dana'
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+// =====================================================
+// PEMBATALAN PENARIKAN PENDING
+// =====================================================
+
+exports.cancelWithdrawal = async (req, res) => {
+  let connection;
+  let transactionStarted = false;
+
+  try {
+    connection = await pool.getConnection();
+
+    const eoId = req.user?.id;
+    const withdrawalId = Number(req.params.id);
+
+    if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID penarikan tidak valid'
+      });
+    }
+
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [rows] = await connection.query(
+      `SELECT id, status
+       FROM withdrawals
+       WHERE id = ? AND eo_id = ?
+       FOR UPDATE`,
+      [withdrawalId, eoId]
+    );
+
+    if (!rows.length) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(404).json({
+        success: false,
+        message: 'Data penarikan tidak ditemukan'
+      });
+    }
+
+    if (rows[0].status !== 'PENDING') {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(400).json({
+        success: false,
+        message: 'Hanya penarikan PENDING yang dapat dibatalkan'
+      });
+    }
+
+    await connection.query(
+      `UPDATE withdrawals
+       SET status = 'CANCELLED'
+       WHERE id = ? AND eo_id = ?`,
+      [withdrawalId, eoId]
+    );
+
+    await connection.commit();
+    transactionStarted = false;
+
+    return res.json({
+      success: true,
+      message: 'Pengajuan penarikan berhasil dibatalkan',
+      data: {
+        id: withdrawalId,
+        status: 'CANCELLED'
+      }
+    });
+  } catch (error) {
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (_) {}
+    }
+
+    console.error('[EO CANCEL WITHDRAWAL ERROR]', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal membatalkan penarikan dana'
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+// =====================================================
+// SEMBUNYIKAN RIWAYAT PENARIKAN SUCCESS
+// =====================================================
+
+exports.hideWithdrawal = async (req, res) => {
+  try {
+    const eoId = req.user?.id;
+    const withdrawalId = Number(req.params.id);
+
+    if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID penarikan tidak valid'
+      });
+    }
+
+    const [result] = await pool.query(
+      `UPDATE withdrawals
+       SET is_hidden = 1
+       WHERE id = ?
+         AND eo_id = ?
+         AND status = 'SUCCESS'
+         AND is_hidden = 0`,
+      [withdrawalId, eoId]
+    );
+
+    if (result.affectedRows === 0) {
+      const [rows] = await pool.query(
+        `SELECT id, status, is_hidden
+         FROM withdrawals
+         WHERE id = ? AND eo_id = ?
+         LIMIT 1`,
+        [withdrawalId, eoId]
+      );
+
+      if (!rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: 'Data penarikan tidak ditemukan'
+        });
+      }
+
+      if (rows[0].status !== 'SUCCESS') {
+        return res.status(400).json({
+          success: false,
+          message: 'Hanya penarikan SUCCESS yang dapat disembunyikan'
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: 'Riwayat penarikan sudah disembunyikan'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Riwayat penarikan berhasil disembunyikan. Data transaksi tetap tersimpan.'
+    });
+  } catch (error) {
+    console.error('[EO HIDE WITHDRAWAL ERROR]', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal menyembunyikan riwayat penarikan'
+    });
+  }
+};
+
+
+

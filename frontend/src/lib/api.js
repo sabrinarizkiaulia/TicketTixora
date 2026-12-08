@@ -1,258 +1,597 @@
-const RAW_API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
-const API_BASE = RAW_API_URL.replace(/\/+$/, "").endsWith("/api")
-  ? RAW_API_URL.replace(/\/+$/, "")
-  : `${RAW_API_URL.replace(/\/+$/, "")}/api`;
+import { getSession } from "next-auth/react";
 
-const TOKEN_KEY = "tixora_token";
-const USER_KEY = "tixora_user";
+// ============================================
+// API CONFIGURATION
+// ============================================
 
-// ========================================
-// TOKEN MANAGEMENT
-// ========================================
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
 
-export const getToken = () => {
+export const API_BASE = API_URL;
+
+const DEFAULT_TIMEOUT = 30000;
+
+// ============================================
+// SESSION / TOKEN
+// ============================================
+
+function saveAuthSession(responseData) {
+  if (typeof window === "undefined") return;
+
+  const authData = responseData?.data || responseData;
+
+  const token =
+    authData?.token ||
+    authData?.accessToken ||
+    authData?.access_token;
+
+  const user = authData?.user || authData?.profile;
+
+  if (token) {
+    localStorage.setItem("token", token);
+    localStorage.setItem("tixora_token", token);
+  }
+
+  if (user) {
+    localStorage.setItem("user", JSON.stringify(user));
+  }
+}
+
+export function getToken() {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
-};
 
-export const getStoredUser = () => {
+  return (
+    localStorage.getItem("token") ||
+    localStorage.getItem("tixora_token") ||
+    null
+  );
+}
+
+export function getStoredUser() {
   if (typeof window === "undefined") return null;
 
   try {
-    const user = localStorage.getItem(USER_KEY);
+    const user = localStorage.getItem("user");
     return user ? JSON.parse(user) : null;
   } catch {
     return null;
   }
-};
-
-export const saveSession = (token, user) => {
-  if (typeof window === "undefined") return;
-
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-};
-
-export const clearSession = () => {
-  if (typeof window === "undefined") return;
-
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-};
-
-// ========================================
-// API REQUEST HANDLER
-// ========================================
-
-export async function apiRequest(endpoint, options = {}) {
-  const token = getToken();
-  const isFormData =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
-
-  const headers = {
-    Accept: "application/json",
-    ...(options.body !== undefined && !isFormData
-      ? { "Content-Type": "application/json" }
-      : {}),
-    ...options.headers,
-  };
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(
-    `${API_BASE}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`,
-    {
-      ...options,
-      headers,
-      cache: "no-store",
-    }
-  );
-
-  let result;
-
-  try {
-    result = await response.json();
-  } catch {
-    result = {
-      success: false,
-      message: "Response dari server tidak valid",
-    };
-  }
-
-  if (!response.ok || result.success === false) {
-    if (response.status === 401 && token) {
-      clearSession();
-      if (typeof window !== "undefined") {
-        const currentPath = window.location.pathname;
-        if (currentPath !== "/login" && currentPath !== "/register") {
-          window.location.href = "/login";
-        }
-      }
-    }
-
-    throw new Error(
-      result.message || `Request gagal (Status: ${response.status})`
-    );
-  }
-
-  return result;
 }
 
-// ========================================
-// 1. AUTH API
-// ========================================
+export function clearSession() {
+  if (typeof window === "undefined") return;
+
+  localStorage.removeItem("token");
+  localStorage.removeItem("tixora_token");
+  localStorage.removeItem("user");
+}
+
+// ============================================
+// RESPONSE HANDLER
+// ============================================
+
+async function parseResponse(response) {
+  if (response.status === 204) {
+    return null;
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    return response.json();
+  }
+
+  const text = await response.text();
+
+  if (!text) return null;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+// ============================================
+// API REQUEST
+// ============================================
+
+export async function apiRequest(endpoint, options = {}) {
+  const {
+    method = "GET",
+    body,
+    headers = {},
+    timeout = DEFAULT_TIMEOUT,
+    ...rest
+  } = options;
+
+  // 1. Ambil token
+  let token = getToken();
+
+  if (!token && typeof window !== "undefined") {
+    try {
+      const session = await getSession();
+
+      token =
+        session?.accessToken ||
+        session?.user?.accessToken ||
+        null;
+
+      if (token) {
+        localStorage.setItem("token", token);
+        localStorage.setItem("tixora_token", token);
+      }
+    } catch (error) {
+      console.warn("Gagal mengambil session NextAuth:", error);
+    }
+  }
+
+  // 2. Siapkan header
+  const requestHeaders = new Headers(headers);
+
+  requestHeaders.set("Accept", "application/json");
+
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
+  // 3. Siapkan body
+  let requestBody = body;
+
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    body instanceof FormData;
+
+  const isBlob =
+    typeof Blob !== "undefined" &&
+    body instanceof Blob;
+
+  const isURLSearchParams =
+    typeof URLSearchParams !== "undefined" &&
+    body instanceof URLSearchParams;
+
+  if (isFormData) {
+    requestHeaders.delete("Content-Type");
+  } else if (
+    body !== undefined &&
+    body !== null &&
+    typeof body === "object" &&
+    !isBlob &&
+    !isURLSearchParams
+  ) {
+    requestHeaders.set("Content-Type", "application/json");
+    requestBody = JSON.stringify(body);
+  } else if (typeof body === "string") {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  // 4. Buat URL
+  const cleanEndpoint = endpoint.startsWith("/")
+    ? endpoint
+    : `/${endpoint}`;
+
+  const url = `${API_URL}${cleanEndpoint}`;
+
+  // 5. Timeout controller
+  const controller = new AbortController();
+
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, timeout);
+
+  // 6. Jalankan request
+  try {
+    const response = await fetch(url, {
+      ...rest,
+      method,
+      headers: requestHeaders,
+      body: requestBody,
+      signal: controller.signal,
+    });
+
+    const result = await parseResponse(response);
+
+    // 7. Tangani HTTP error
+    if (!response.ok) {
+      const message =
+        typeof result === "object" && result !== null
+          ? result.message ||
+            result.error ||
+            result.detail ||
+            result.msg
+          : result;
+
+      console.error("API Request Failed:", {
+        url,
+        method,
+        status: response.status,
+        result,
+      });
+
+      if (response.status === 401) {
+        console.warn("Token tidak valid atau sudah kedaluwarsa.");
+        clearSession();
+      }
+
+      if (response.status === 403) {
+        throw new Error(
+          message || "Kamu tidak memiliki izin untuk mengakses data ini."
+        );
+      }
+
+      throw new Error(
+        message || `Request gagal (${response.status})`
+      );
+    }
+
+    // 8. Simpan session setelah login/register
+    if (
+      endpoint.includes("/auth/login") ||
+      endpoint.includes("/auth/register")
+    ) {
+      saveAuthSession(result);
+    }
+
+    return result;
+  } catch (error) {
+    if (error.name === "AbortError") {
+      console.error("API Request Timeout:", {
+        url,
+        method,
+        timeout,
+      });
+
+      throw new Error(
+        `Request ke server melebihi batas waktu ${timeout / 1000} detik.`
+      );
+    }
+
+    if (
+      error instanceof TypeError &&
+      error.message.toLowerCase().includes("fetch")
+    ) {
+      console.error("API Connection Error:", error);
+
+      throw new Error(
+        "Tidak dapat terhubung ke server. Pastikan backend berjalan."
+      );
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ============================================
+// QUERY STRING
+// ============================================
+
+function buildQuery(params = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+    ) {
+      query.append(key, String(value));
+    }
+  });
+
+  const queryString = query.toString();
+
+  return queryString ? `?${queryString}` : "";
+}
+
+// ============================================
+// AUTH API
+// ============================================
+
 export const authApi = {
-  register: async (payload) => {
-    const result = await apiRequest("/auth/register", {
+  login(data) {
+    return apiRequest("/auth/login", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: data,
     });
-    const user = result.user || result.data?.user;
-    const token = result.token || result.data?.token;
-    if (token && user) saveSession(token, user);
-    return result;
   },
 
-  login: async (payload) => {
-    const result = await apiRequest("/auth/login", {
+  register(data) {
+    return apiRequest("/auth/register", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: data,
     });
-    const user = result.user || result.data?.user;
-    const token = result.token || result.data?.token;
-    if (token && user) saveSession(token, user);
-    return { ...result, user, token };
   },
 
-  getMe: async () => {
-    const result = await apiRequest("/auth/me", { method: "GET" });
-    const user = result.user || result.data?.user || result.data;
-    if (user && typeof window !== "undefined") {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-    }
-    return user;
+  getMe() {
+    return apiRequest("/auth/me");
   },
 
-  updateProfile: async (payload) => {
-    const result = await apiRequest("/auth/profile", {
+  getProfile() {
+    return apiRequest("/auth/profile");
+  },
+
+  updateProfile(data) {
+    return apiRequest("/auth/profile", {
       method: "PUT",
-      body: JSON.stringify(payload),
+      body: data,
     });
-    const user = result.user || result.data?.user || result.data;
-    if (user && typeof window !== "undefined") {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-    }
-    return result;
   },
 
-  changePassword: async (payload) => {
+  changePassword(data) {
     return apiRequest("/auth/change-password", {
-      method: "PATCH",
-      body: JSON.stringify(payload),
+      method: "PUT",
+      body: data,
     });
   },
 
-  logout: () => {
+  logout() {
     clearSession();
-    if (typeof window !== "undefined") {
-      window.location.href = "/login";
-    }
   },
 };
 
-// ========================================
-// 2. CUSTOMER API
-// ========================================
+// ============================================
+// CUSTOMER API
+// ============================================
+
 export const customerApi = {
-  getDashboard: () => apiRequest("/user/dashboard"),
-  getProfile: () => apiRequest("/user/profile"),
-  updateProfile: (payload) => apiRequest("/user/profile", { method: "PUT", body: JSON.stringify(payload) }),
+  getMe() {
+    return apiRequest("/auth/me");
+  },
 
-  getConcerts: (params = "") => apiRequest(`/concerts${params ? `?${params}` : ""}`),
-  getConcertDetail: (id) => apiRequest(`/concerts/${id}`),
-  getTicketCategories: (concertId) => apiRequest(`/ticket-categories/concert/${concertId}`),
+  // PROFIL CUSTOMER
+  // Endpoint mengikuti user.routes.js
+  getProfile() {
+    return apiRequest("/user/profile");
+  },
 
-  getOrders: () => apiRequest("/orders/my-orders"),
-  getOrderDetail: (id) => apiRequest(`/orders/${id}`),
-  createOrder: (payload) => apiRequest("/orders", { method: "POST", body: JSON.stringify(payload) }),
-  cancelOrder: (id) => apiRequest(`/orders/${id}/cancel`, { method: "PATCH" }),
+  updateProfile(data) {
+    return apiRequest("/user/profile", {
+      method: "PUT",
+      body: data,
+    });
+  },
 
-  createPayment: (orderId, paymentMethod = "bank_transfer") => 
-    apiRequest("/payments/create", {
+  getDashboard() {
+    return apiRequest("/customer/dashboard");
+  },
+
+  getConcerts(params = {}) {
+    return apiRequest(`/concerts${buildQuery(params)}`);
+  },
+
+  getConcertById(id) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`);
+  },
+
+  getConcertDetail(id) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`);
+  },
+
+  getTicketCategories(concertId) {
+    return apiRequest(
+      `/ticket-categories/concert/${encodeURIComponent(concertId)}`
+    );
+  },
+
+  getFavorites() {
+    return apiRequest("/user/favorites");
+  },
+
+  addFavorite(concertId) {
+    return apiRequest(
+      `/user/favorites/${encodeURIComponent(concertId)}`,
+      { method: "POST" }
+    );
+  },
+
+  removeFavorite(concertId) {
+    return apiRequest(
+      `/user/favorites/${encodeURIComponent(concertId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  getOrders() {
+    return apiRequest("/user/orders");
+  },
+
+  getOrderById(id) {
+    return apiRequest(`/orders/${encodeURIComponent(id)}`);
+  },
+
+  getOrderDetail(id) {
+    return apiRequest(`/orders/${encodeURIComponent(id)}`);
+  },
+
+  createOrder(data) {
+    return apiRequest("/orders", {
       method: "POST",
-      body: JSON.stringify({ order_id: orderId, payment_method: paymentMethod }),
-    }),
-  getPaymentStatus: (orderId) => apiRequest(`/payments/status/${orderId}`),
+      body: data,
+    });
+  },
 
-  getTickets: () => apiRequest("/tickets/my-tickets"),
-  getTicketDetail: (id) => apiRequest(`/tickets/${id}`),
+  cancelOrder(id) {
+    return apiRequest(
+      `/orders/${encodeURIComponent(id)}/cancel`,
+      { method: "PUT" }
+    );
+  },
 
-  getFavorites: () => apiRequest("/favorites"),
-  addFavorite: (concertId) => apiRequest(`/favorites/${concertId}`, { method: "POST" }),
-  removeFavorite: (concertId) => apiRequest(`/favorites/${concertId}`, { method: "DELETE" }),
+  createPayment(data) {
+    return apiRequest("/payments/create", {
+      method: "POST",
+      body: data,
+    });
+  },
+
+  syncPaymentStatus(orderId) {
+    return apiRequest(
+      `/payments/sync/${encodeURIComponent(orderId)}`
+    );
+  },
+
+  getTickets() {
+    return apiRequest("/user/tickets");
+  },
+
+  getMyTickets() {
+    return apiRequest("/payments/my-tickets");
+  },
 };
 
-// ========================================
-// 3. EVENT ORGANIZER (EO) API
-// ========================================
+// ============================================
+// EVENT ORGANIZER API
+// ============================================
+
 export const eoApi = {
-  // Dashboard & Profil
-  getDashboard: () => apiRequest("/eo/dashboard"),
-  getProfile: () => apiRequest("/eo/profile"),
-  
-  // Pengajuan Menjadi EO
-  submitApplication: (formData) => apiRequest("/eo/applications", { method: "POST", body: formData }),
-  getMyApplication: () => apiRequest("/eo/applications/me"),
-  updateApplication: (id, payload) => apiRequest(`/eo/applications/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  getDashboard() {
+    return apiRequest("/eo/dashboard");
+  },
 
-  // Konser
-  getConcerts: () => apiRequest("/eo/concerts"),
-  getConcertById: (id) => apiRequest(`/concerts/my/${id}`),
-  createConcert: (formData) => apiRequest("/concerts", { method: "POST", body: formData }),
-  updateConcert: (id, formData) => apiRequest(`/concerts/${id}`, { method: "PUT", body: formData }),
-  updateConcertStatus: (id, status) => apiRequest(`/concerts/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
-  deleteConcert: (id) => apiRequest(`/concerts/${id}`, { method: "DELETE" }),
-  
-  // KATEGORI TIKET (TAMBAHAN BARU)
-  getCategories: (concertId) => apiRequest(`/ticket-categories/concert/${concertId}`),
-  createCategory: (payload) => apiRequest("/ticket-categories", { method: "POST", body: JSON.stringify(payload) }),
-  updateCategory: (id, payload) => apiRequest(`/ticket-categories/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
-  deleteCategory: (id) => apiRequest(`/ticket-categories/${id}`, { method: "DELETE" }),
-  
-  // Pesanan & Attendee
-  getOrders: () => apiRequest("/eo/orders"),
-  getAttendees: () => apiRequest("/eo/attendees"),
-  
-  // Scan Tiket
-  getScanLogs: () => apiRequest("/eo/scan-logs"),
-  scanTicket: (qrToken) => apiRequest("/eo/scan", { method: "POST", body: JSON.stringify({ qr_token: qrToken }) }),
+  getConcerts(params = {}) {
+    return apiRequest(`/concerts/my${buildQuery(params)}`);
+  },
+
+  getConcertById(id) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`);
+  },
+
+  getCategories(concertId) {
+    return apiRequest(
+      `/ticket-categories/concert/${encodeURIComponent(concertId)}`
+    );
+  },
+
+  getTicketCategories(concertId) {
+    return apiRequest(
+      `/ticket-categories/concert/${encodeURIComponent(concertId)}`
+    );
+  },
+
+  createConcert(data) {
+    return apiRequest("/concerts", {
+      method: "POST",
+      body: data,
+    });
+  },
+
+  updateConcert(id, data) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: data,
+    });
+  },
+
+  deleteConcert(id) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  // Pesanan milik EO
+  getOrders(params = {}) {
+    return apiRequest(`/eo/orders${buildQuery(params)}`);
+  },
+
+  // Penjualan EO - daftar e-ticket yang sudah dibayar
+  getSalesTickets(params = {}) {
+    return apiRequest(`/eo/sales/tickets${buildQuery(params)}`);
+  },
+
+  // Penjualan EO - detail satu e-ticket
+  getSalesTicketDetail(id) {
+    return apiRequest(
+      `/eo/sales/tickets/${encodeURIComponent(id)}`
+    );
+  },
+
+  getRevenue() {
+    return apiRequest("/eo/revenue");
+  },
+
+  requestWithdrawal(data) {
+    return apiRequest("/eo/withdrawals", {
+      method: "POST",
+      body: data,
+    });
+  },
+
+  cancelWithdrawal(id) {
+    return apiRequest(
+      `/eo/withdrawals/${encodeURIComponent(id)}/cancel`,
+      { method: "PATCH" }
+    );
+  },
 };
 
-// ========================================
-// 4. ADMIN API
-// ========================================
+// ============================================
+// ADMIN API
+// ============================================
+
 export const adminApi = {
-  // Dashboard
-  getDashboard: () => apiRequest("/admin/dashboard"),
+  getDashboard() {
+    return apiRequest("/admin/dashboard");
+  },
 
-  // Manajemen User
-  getUsers: () => apiRequest("/admin/customer"),
-  getUserById: (id) => apiRequest(`/admin/customer/${id}`),
-  updateUserStatus: (id, status) => apiRequest(`/admin/customer/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
-  updateUserRole: (id, role) => apiRequest(`/admin/customer/${id}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
+  getUsers(params = {}) {
+    return apiRequest(`/admin/users${buildQuery(params)}`);
+  },
 
-  // Verifikasi EO
-  getEOApplications: () => apiRequest("/admin/eo-applications"),
-  getEOApplicationDetail: (id) => apiRequest(`/admin/eo-applications/${id}`),
-  reviewEOApplication: (id, payload) => apiRequest(`/admin/eo-applications/${id}/review`, { method: "PATCH", body: JSON.stringify(payload) }),
+  getConcerts(params = {}) {
+    return apiRequest(`/admin/concerts${buildQuery(params)}`);
+  },
 
-  // Transaksi & Audit
-  getOrders: () => apiRequest("/admin/orders"),
-  getAuditLogs: () => apiRequest("/admin/audit-logs"),
+  getOrders(params = {}) {
+    return apiRequest(`/admin/orders${buildQuery(params)}`);
+  },
+
+  getConcertById(id) {
+    return apiRequest(`/concerts/${encodeURIComponent(id)}`);
+  },
+
+  updateConcertStatus(id, status) {
+    return apiRequest(
+      `/concerts/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        body: { status },
+      }
+    );
+  },
+
+  getPlatformRevenue() {
+    return apiRequest("/admin/revenue");
+  },
+
+  getWithdrawals(params = {}) {
+    return apiRequest(`/admin/withdrawals${buildQuery(params)}`);
+  },
+
+  reviewWithdrawal(id, data) {
+    return apiRequest(
+      `/admin/withdrawals/${encodeURIComponent(id)}/review`,
+      {
+        method: "PUT",
+        body: data,
+      }
+    );
+  },
 };
 
-export { API_BASE };
+// ============================================
+// DEFAULT EXPORT
+// ============================================
+
+const api = {
+  request: apiRequest,
+  auth: authApi,
+  customer: customerApi,
+  eo: eoApi,
+  admin: adminApi,
+};
+
+export default api;

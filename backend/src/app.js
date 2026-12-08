@@ -1,6 +1,7 @@
+
 const express = require('express');
 const cors = require('cors');
-const path = require('path'); // <-- TAMBAHKAN INI (Wajib!)
+const path = require('path');
 
 const app = express();
 
@@ -8,15 +9,23 @@ const app = express();
 // MIDDLEWARE
 // ==========================================
 
-// Membuka akses folder uploads ke publik
-// Disesuaikan dengan upload.middleware.js yang menyimpan di ../../uploads
-app.use('/uploads', express.static(path.join(__dirname, '../uploads'))); 
-
+// ==========================================
+// CORS
+// HARUS DI ATAS STATIC UPLOADS DAN API ROUTES
+// ==========================================
 app.use(cors({
-  origin: true,
-  credentials: true
+  origin: [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept']
 }));
 
+// ==========================================
+// BODY PARSER
+// ==========================================
 app.use(express.json({
   limit: '10mb'
 }));
@@ -25,12 +34,23 @@ app.use(express.urlencoded({
   extended: true
 }));
 
-// Log request untuk debugging
+// ==========================================
+// STATIC UPLOADS
+// Membuka akses folder uploads ke publik
+// ==========================================
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, '../uploads'))
+);
+
+// ==========================================
+// LOG REQUEST UNTUK DEBUGGING
+// ==========================================
 app.use((req, res, next) => {
   console.log('====================================');
   console.log(`${req.method} ${req.originalUrl}`);
   console.log('Content-Type:', req.headers['content-type']);
-  // console.log('Request Body:', req.body); // Matikan ini jika log terlalu panjang
+  // console.log('Request Body:', req.body);
   console.log('====================================');
 
   next();
@@ -52,13 +72,16 @@ app.get('/', (req, res) => {
 app.get('/api/test-db', async (req, res) => {
   try {
     const pool = require('./config/database');
+
     await pool.query('SELECT 1');
+
     return res.status(200).json({
       success: true,
       message: 'Database MySQL berhasil terhubung'
     });
   } catch (error) {
     console.error('Test database error:', error);
+
     return res.status(500).json({
       success: false,
       message: 'Database gagal terhubung',
@@ -87,6 +110,7 @@ app.use((req, res) => {
 // ==========================================
 app.use((error, req, res, next) => {
   console.error('Global error:', error);
+
   return res.status(error.status || 500).json({
     success: false,
     message: error.message || 'Terjadi kesalahan pada server'

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { customerApi } from "@/lib/api";
+
 function formatRupiah(value) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -46,8 +47,9 @@ function PaymentSuccessContent() {
     try {
       setError("");
 
-      const response = await customerApi.getOrderDetail(orderId);
-      const orderData = response.data || response;
+      // PERBAIKAN: Menggunakan getOrderById, dan menggunakan variabel 'res'
+      const res = await customerApi.getOrderById(orderId);
+      const orderData = res.data || res;
 
       setOrder(orderData);
       setLoading(false);
@@ -73,7 +75,8 @@ function PaymentSuccessContent() {
       }
 
       try {
-        const response = await customerApi.getOrderDetail(orderId);
+        // PERBAIKAN: Menggunakan getOrderById
+        const response = await customerApi.getOrderById(orderId);
         const orderData = response.data || response;
 
         setOrder(orderData);
@@ -111,15 +114,15 @@ function PaymentSuccessContent() {
 
   if (loading && !order) {
     return (
-      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 px-5">
-        <div className="pointer-events-none absolute -top-32 -right-32 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-32 h-72 w-72 rounded-full bg-indigo-200/40 blur-3xl" />
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F5F3F8] px-5">
+        <div className="pointer-events-none absolute -top-32 -right-32 h-72 w-72 rounded-full bg-[#7136A5]/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -left-32 h-72 w-72 rounded-full bg-[#7136A5]/10 blur-3xl" />
 
         <div className="relative text-center">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-lg shadow-blue-100">
-            <LoaderCircle className="h-10 w-10 animate-spin text-blue-600" />
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-white shadow-lg shadow-[#7136A5]/10">
+            <LoaderCircle className="h-10 w-10 animate-spin text-[#7136A5]" />
           </div>
-          <h2 className="mt-6 text-lg font-bold text-slate-800">
+          <h2 className="mt-6 text-lg font-bold text-[#241332]">
             Memeriksa pembayaran
           </h2>
           <p className="mt-2 text-sm text-slate-500">
@@ -132,21 +135,21 @@ function PaymentSuccessContent() {
 
   if (error && !order) {
     return (
-      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 px-5">
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F5F3F8] px-5">
         <div className="pointer-events-none absolute -top-32 -right-32 h-72 w-72 rounded-full bg-red-200/40 blur-3xl" />
 
-        <div className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white p-8 text-center shadow-xl shadow-red-100/50">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-50">
+        <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-[#EAE5F0] bg-white p-8 text-center shadow-xl shadow-red-100/50">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-red-50">
             <XCircle className="h-12 w-12 text-red-500" />
           </div>
-          <h2 className="mt-6 text-xl font-bold text-slate-900">
+          <h2 className="mt-6 text-xl font-bold text-[#241332]">
             Pesanan tidak dapat ditemukan
           </h2>
           <p className="mt-2 text-sm text-slate-500">{error}</p>
 
           <Link
             href="/customer/orders"
-            className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-200 transition hover:from-blue-700 hover:to-indigo-700"
+            className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-[#7136A5] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#7136A5]/20 transition hover:bg-[#5A2D80]"
           >
             Lihat Pesanan
             <ArrowRight className="h-4 w-4" />
@@ -165,7 +168,7 @@ function PaymentSuccessContent() {
   const items = order?.items || [];
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-12">
+    <main className="relative min-h-screen overflow-hidden bg-[#F5F3F8] px-4 py-12">
       {/* Background ornaments */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div
@@ -189,7 +192,7 @@ function PaymentSuccessContent() {
       </div>
 
       <div className="relative mx-auto max-w-2xl">
-        <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-xl shadow-slate-200/60">
+        <div className="overflow-hidden rounded-3xl border border-[#EAE5F0] bg-white shadow-[0_20px_50px_-20px_rgba(36,19,50,0.15)]">
 
           {/* STATUS PEMBAYARAN */}
           <div
@@ -237,7 +240,7 @@ function PaymentSuccessContent() {
               </div>
             </div>
 
-            <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-[#241332] sm:text-3xl">
               {isPaid
                 ? "Pembayaran Berhasil!"
                 : isPending
@@ -265,12 +268,12 @@ function PaymentSuccessContent() {
           <div className="px-6 pb-8 sm:px-10">
 
             {/* DETAIL PESANAN */}
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-5">
+            <div className="rounded-2xl border border-[#EAE5F0] bg-[#F8F5FA] p-5">
               <div className="mb-4 flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100">
-                  <ReceiptText className="h-4 w-4 text-blue-600" />
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7136A5]/10">
+                  <ReceiptText className="h-4 w-4 text-[#7136A5]" />
                 </div>
-                <span className="text-sm font-bold text-slate-800">
+                <span className="text-sm font-bold text-[#241332]">
                   Detail Pesanan
                 </span>
               </div>
@@ -279,23 +282,23 @@ function PaymentSuccessContent() {
                 <span className="text-sm text-slate-500">
                   Kode Pesanan
                 </span>
-                <span className="rounded-md bg-white px-2.5 py-1 text-right text-sm font-bold text-slate-800 ring-1 ring-slate-200">
+                <span className="rounded-md bg-white px-2.5 py-1 text-right text-sm font-bold text-[#241332] ring-1 ring-slate-200">
                   {order?.booking_code || `#${order?.id}`}
                 </span>
               </div>
 
-              <div className="my-4 border-t border-dashed border-slate-200" />
+              <div className="my-4 border-t border-dashed border-[#E5DDEB]" />
 
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-slate-500">
                   Total Pembayaran
                 </span>
-                <span className="text-right text-lg font-extrabold text-slate-900">
+                <span className="text-right text-lg font-extrabold text-[#241332]">
                   {formatRupiah(order?.total_amount)}
                 </span>
               </div>
 
-              <div className="my-4 border-t border-dashed border-slate-200" />
+              <div className="my-4 border-t border-dashed border-[#E5DDEB]" />
 
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-slate-500">
@@ -328,10 +331,10 @@ function PaymentSuccessContent() {
             {items.length > 0 && (
               <div className="mt-7">
                 <div className="mb-4 flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100">
-                    <CalendarDays className="h-4 w-4 text-indigo-600" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7136A5]/10">
+                    <CalendarDays className="h-4 w-4 text-[#7136A5]" />
                   </div>
-                  <h2 className="font-bold text-slate-900">
+                  <h2 className="font-bold text-[#241332]">
                     Detail Tiket
                   </h2>
                 </div>
@@ -340,14 +343,14 @@ function PaymentSuccessContent() {
                   {items.map((item, index) => (
                     <div
                       key={item.id || index}
-                      className="group flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-white p-4 transition hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-100/50"
+                      className="group flex items-center justify-between gap-4 rounded-xl border border-[#EAE5F0] bg-white p-4 transition hover:border-[#B99BD2] hover:shadow-md hover:shadow-[#7136A5]/5"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-sm font-bold text-slate-600 transition group-hover:bg-indigo-100 group-hover:text-indigo-600">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-sm font-bold text-slate-600 transition group-hover:bg-[#7136A5]/10 group-hover:text-[#7136A5]">
                           {item.quantity}x
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-800">
+                          <p className="font-semibold text-[#241332]">
                             {item.category_name || "Tiket Konser"}
                           </p>
                           <p className="mt-0.5 text-xs text-slate-500">
@@ -356,7 +359,7 @@ function PaymentSuccessContent() {
                         </div>
                       </div>
 
-                      <p className="text-sm font-semibold text-slate-800">
+                      <p className="text-sm font-semibold text-[#241332]">
                         {formatRupiah(item.subtotal)}
                       </p>
                     </div>
@@ -372,7 +375,7 @@ function PaymentSuccessContent() {
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100">
                     <Ticket className="h-4 w-4 text-emerald-600" />
                   </div>
-                  <h2 className="font-bold text-slate-900">
+                  <h2 className="font-bold text-[#241332]">
                     E-Tiket Kamu
                   </h2>
                   <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
@@ -400,7 +403,7 @@ function PaymentSuccessContent() {
                           </span>
                         </div>
 
-                        <p className="mt-2 break-all font-mono text-base font-bold tracking-wider text-slate-900">
+                        <p className="mt-2 break-all font-mono text-base font-bold tracking-wider text-[#241332]">
                           {ticket.ticket_code}
                         </p>
                       </div>
@@ -416,7 +419,7 @@ function PaymentSuccessContent() {
               {isPaid && (
                 <Link
                   href="/customer/tickets"
-                  className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-200 transition hover:from-blue-700 hover:to-indigo-700 hover:shadow-blue-300"
+                  className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#7136A5] px-5 py-3.5 text-sm font-bold text-white shadow-[0_10px_25px_rgba(113,54,165,0.28)] transition hover:-translate-y-0.5 hover:bg-[#5A2D80]"
                 >
                   Lihat Semua E-Tiket
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -443,7 +446,7 @@ function PaymentSuccessContent() {
               {!isPaid && (
                 <Link
                   href="/customer/orders"
-                  className="flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  className="flex w-full items-center justify-center rounded-xl border border-[#EAE5F0] bg-white px-5 py-3.5 text-sm font-semibold text-slate-700 transition hover:border-[#B99BD2] hover:bg-slate-50"
                 >
                   Kembali ke Pesanan
                 </Link>
@@ -455,7 +458,7 @@ function PaymentSuccessContent() {
 
         <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
           <Sparkles className="h-3 w-3" />
-          Tixora - Your Concert, Your Moment.
+          TicketTixora - Your Concert, Your Moment.
         </p>
       </div>
     </main>
@@ -466,9 +469,9 @@ export default function PaymentSuccessPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-lg shadow-blue-100">
-            <LoaderCircle className="h-8 w-8 animate-spin text-blue-600" />
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F3F8]">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-lg shadow-[#7136A5]/10">
+            <LoaderCircle className="h-8 w-8 animate-spin text-[#7136A5]" />
           </div>
         </div>
       }

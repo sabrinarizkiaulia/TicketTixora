@@ -1,560 +1,1240 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import {
-  ArrowLeft, Save, Image as ImageIcon, Music2, Info, RefreshCw,
-  Plus, Trash2, Ticket, CheckCircle2, MapPin, Search, ExternalLink,
+  ArrowLeft,
+  MapPin,
+  Image as ImageIcon,
+  Music2,
+  Upload,
+  X,
+  Save,
+  RefreshCw,
+  Building2,
+  Info,
+  Sparkles,
+  Search,
+  Loader2,
+  Ticket,
+  Plus,
+  Trash2,
+  CheckCircle2,
 } from "lucide-react";
 
-const genres = ["Pop", "Rock", "Indie", "Jazz", "EDM", "Dangdut", "K-Pop", "R&B", "Metal", "Festival", "Lainnya"];
-
 const initialForm = {
-  title: "", artist: "", genre: "", location: "", venue: "",
-  description: "", event_date: "", event_time: "", ticket_url: "", source_url: "",
+  title: "",
+  artist: "",
+  genre: "",
+  event_date: "",
+  event_time: "",
+  event_time_end: "",
+  location_name: "",
+  location_address: "",
+  description: "",
 };
 
-const createCategory = () => ({ name: "", price: "", quota: "", description: "", benefits: "" });
+const inputClass =
+  "w-full rounded-xl border border-[#E8E3EA] bg-[#FAF9FB] px-4 py-3.5 text-sm text-[#292333] outline-none transition placeholder:text-[#AAA3B0] hover:border-[#CFC3D8] focus:border-[#9670B5] focus:bg-white focus:ring-4 focus:ring-[#9670B5]/10";
 
-const cardClass = "rounded-2xl border border-[#EADFC8] bg-white p-5 shadow-[0_1px_2px_rgba(23,17,31,0.04),0_8px_24px_-12px_rgba(23,17,31,0.08)] sm:p-7";
-const chipClass = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1E1727] to-[#120D19] text-[#D9B872] shadow-sm ring-1 ring-[#D9B872]/20";
-const titleClass = "text-[15px] font-bold text-[#17111F]";
-const subtitleClass = "mt-0.5 text-xs text-[#8A7F72]";
-const goldButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#DDBC78] to-[#C29B4F] px-5 py-3 text-sm font-semibold text-[#17111F] shadow-sm transition hover:from-[#E6C888] hover:to-[#CBA559] disabled:cursor-not-allowed disabled:opacity-60";
+const labelClass =
+  "mb-2 block text-[13px] font-bold text-[#393143]";
 
-export default function CreateEventPage() {
+function SectionHeader({ icon: Icon, title, description }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-[#F0ECF2] px-5 py-5 md:px-7">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F4EFF8] text-[#7541A6]">
+        <Icon size={20} strokeWidth={1.8} />
+      </div>
+
+      <div>
+        <h2 className="text-[15px] font-extrabold text-[#292333]">
+          {title}
+        </h2>
+        <p className="mt-1 text-xs leading-relaxed text-[#918A99]">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function UploadPanel({
+  title,
+  description,
+  preview,
+  onRemove,
+  onChange,
+  required = false,
+  previewFit = "object-contain",
+}) {
+  return (
+    <div className="w-full">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-[#393143]">
+            {title}{" "}
+            {required && (
+              <span className="text-red-500">*</span>
+            )}
+          </p>
+
+          <p className="mt-1 text-xs leading-relaxed text-[#918A99]">
+            {description}
+          </p>
+        </div>
+
+        {preview && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-red-500 transition hover:bg-red-50"
+          >
+            <Trash2 size={14} />
+            Hapus
+          </button>
+        )}
+      </div>
+
+      <label
+        className={`group relative flex h-[420px] min-h-[420px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition ${
+          preview
+            ? "border-[#D9CDE3] bg-[#FAF9FB]"
+            : "border-[#DDD5E3] bg-[#FAF9FB] hover:border-[#A8843E] hover:bg-[#FBF9F5]"
+        }`}
+      >
+        {preview ? (
+          <>
+            <img
+              src={preview}
+              alt={title}
+              className={`absolute inset-0 h-full w-full ${previewFit} bg-[#F4F1F6]`}
+            />
+
+            <span className="absolute bottom-4 right-4 rounded-lg bg-[#24182D]/85 px-3 py-2 text-xs font-semibold text-white opacity-0 transition group-hover:opacity-100">
+              Ganti gambar
+            </span>
+          </>
+        ) : (
+          <div className="flex flex-col items-center px-6 py-10 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-[#A8843E] shadow-sm transition group-hover:scale-105">
+              <Upload size={28} />
+            </div>
+
+            <p className="mt-4 text-sm font-bold text-[#393143]">
+              Klik untuk mengunggah gambar
+            </p>
+
+            <p className="mt-1 text-xs text-[#9A929F]">
+              JPG, PNG, atau WebP · Maksimal 5 MB
+            </p>
+          </div>
+        )}
+
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={onChange}
+          className="hidden"
+        />
+      </label>
+    </div>
+  );
+}
+
+export default function TambahEventPage() {
   const router = useRouter();
+
+  const dropdownRef = useRef(null);
+  const searchTimer = useRef(null);
+
   const [form, setForm] = useState(initialForm);
-  const [categories, setCategories] = useState([{ ...createCategory(), name: "Reguler" }]);
+
   const [poster, setPoster] = useState(null);
-  const [preview, setPreview] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [posterPreview, setPosterPreview] = useState("");
+
+  const [denah, setDenah] = useState(null);
+  const [denahPreview, setDenahPreview] = useState("");
+
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [locationQuery, setLocationQuery] = useState("");
-  const [locationResults, setLocationResults] = useState([]);
-  const [searchingLocation, setSearchingLocation] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+
   const [selectedLocation, setSelectedLocation] = useState(null);
-  const [venueImage, setVenueImage] = useState(null);
-  const [isLoadingImage, setIsLoadingImage] = useState(false);
+
+  const [buildingPhoto, setBuildingPhoto] = useState("");
+  const [photoLoading, setPhotoLoading] = useState(false);
+
+  const [ticketCategories, setTicketCategories] = useState([
+    {
+      id: "cat-1",
+      name: "Reguler",
+      price: "",
+      quota: "",
+      benefit: "",
+    },
+  ]);
 
   useEffect(() => {
-    if (!poster) { setPreview(""); return; }
-    const imageUrl = URL.createObjectURL(poster);
-    setPreview(imageUrl);
-    return () => URL.revokeObjectURL(imageUrl);
-  }, [poster]);
+    return () => {
+      if (posterPreview) {
+        URL.revokeObjectURL(posterPreview);
+      }
+
+      if (denahPreview) {
+        URL.revokeObjectURL(denahPreview);
+      }
+
+      clearTimeout(searchTimer.current);
+    };
+  }, [posterPreview, denahPreview]);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target)
+      ) {
+        setShowDropdown(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener(
+        "mousedown",
+        handleClickOutside
+      );
+    };
+  }, []);
+
+  // Pencarian lokasi menggunakan OpenStreetMap
+  useEffect(() => {
+    const query = searchQuery.trim();
+
+    if (query.length < 3) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      return;
+    }
+
+    clearTimeout(searchTimer.current);
+
+    searchTimer.current = setTimeout(async () => {
+      setIsSearching(true);
+
+      try {
+        const url =
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&countrycodes=id&q=${encodeURIComponent(query)}`;
+
+        const response = await fetch(url, {
+          headers: {
+            "Accept-Language": "id",
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            "Pencarian lokasi belum bisa dilakukan. Coba lagi."
+          );
+        }
+
+        const data = await response.json();
+
+        setSearchResults(
+          Array.isArray(data) ? data : []
+        );
+
+        setShowDropdown(true);
+      } catch (err) {
+        setSearchResults([]);
+        setError(
+          err.message || "Gagal mencari lokasi."
+        );
+      } finally {
+        setIsSearching(false);
+      }
+    }, 1000);
+
+    return () => {
+      clearTimeout(searchTimer.current);
+    };
+  }, [searchQuery]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
 
-    // Hanya reset jika field yang diubah adalah venue
-    if (name === "venue") {
-      setSelectedLocation(null);
-      setVenueImage(null);
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  // Membuat preview gambar
+  const createImagePreview = (
+    file,
+    setter,
+    previewSetter
+  ) => {
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setError("File harus berupa gambar.");
+      return;
     }
-  };
 
-  const handleCategoryChange = (index, field, value) => {
-    setCategories((previous) =>
-      previous.map((category, i) => (i === index ? { ...category, [field]: value } : category))
-    );
-  };
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Ukuran gambar maksimal 5 MB.");
+      return;
+    }
 
-  const addCategory = () => setCategories((previous) => [...previous, createCategory()]);
-
-  const removeCategory = (index) => {
-    if (categories.length === 1) { setError("Minimal harus ada satu kategori tiket."); return; }
-    setCategories((previous) => previous.filter((_, i) => i !== index));
     setError("");
+
+    previewSetter(URL.createObjectURL(file));
+    setter(file);
   };
 
   const handlePosterChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { setError("File poster harus berupa gambar."); e.target.value = ""; return; }
-    if (file.size > 5 * 1024 * 1024) { setError("Ukuran poster maksimal 5MB."); e.target.value = ""; return; }
-    setError("");
-    setPoster(file);
+    createImagePreview(
+      e.target.files?.[0],
+      setPoster,
+      setPosterPreview
+    );
+
+    e.target.value = "";
   };
 
-  const searchLocation = async () => {
-    const query = locationQuery.trim();
-    if (!query) { setError("Masukkan nama venue atau lokasi yang ingin dicari."); return; }
+  const handleDenahChange = (e) => {
+    createImagePreview(
+      e.target.files?.[0],
+      setDenah,
+      setDenahPreview
+    );
 
-    try {
-      setSearchingLocation(true);
-      setError("");
-      setLocationResults([]);
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query)}`,
-        { headers: { Accept: "application/json" } }
-      );
-      if (!response.ok) throw new Error("Pencarian lokasi gagal.");
-      const results = await response.json();
-      if (!results.length) { setError("Lokasi tidak ditemukan. Coba gunakan nama venue atau kota yang lebih lengkap."); return; }
-      setLocationResults(results);
-    } catch (err) {
-      setError(err.message || "Gagal mencari lokasi.");
-    } finally {
-      setSearchingLocation(false);
+    e.target.value = "";
+  };
+
+  const removePoster = () => {
+    if (posterPreview) {
+      URL.revokeObjectURL(posterPreview);
     }
+
+    setPoster(null);
+    setPosterPreview("");
   };
 
-  const selectLocation = async (place) => {
-    const address = place.address || {};
-    const city = address.city || address.town || address.municipality || address.county || address.state || "";
-    const venueName = place.name || place.display_name.split(",")[0];
+  const removeDenah = () => {
+    if (denahPreview) {
+      URL.revokeObjectURL(denahPreview);
+    }
 
-    setSelectedLocation(place);
-    setLocationResults([]);
-    setLocationQuery(place.display_name);
-    setForm((previous) => ({ ...previous, venue: venueName, location: city || previous.location }));
+    setDenah(null);
+    setDenahPreview("");
+  };
+
+  // Mencari foto venue dari Wikimedia Commons
+  const findVenuePhoto = async (venueName) => {
+    setPhotoLoading(true);
+    setBuildingPhoto("");
 
     try {
-      setIsLoadingImage(true);
-      setVenueImage(null);
-      let keyword = venueName.replace(/\(.*?\)/g, "").trim();
-      if (keyword.length < 5 && city) keyword = `${keyword} ${city}`;
+      const url =
+        `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(venueName)}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=900&format=json&origin=*`;
 
-      const wikiResponse = await fetch(
-        `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(keyword)}&gsrlimit=1&prop=pageimages&piprop=original&format=json&origin=*&redirects=1`
+      const response = await fetch(url);
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+
+      const pages = Object.values(
+        data.query?.pages || {}
       );
-      const wikiData = await wikiResponse.json();
-      if (wikiData.query && wikiData.query.pages) {
-        const pages = wikiData.query.pages;
-        const pageId = Object.keys(pages)[0];
-        if (pages[pageId].original && pages[pageId].original.source) {
-          setVenueImage(pages[pageId].original.source);
-        }
+
+      const image = pages.find(
+        (page) =>
+          page.imageinfo?.[0]?.thumburl ||
+          page.imageinfo?.[0]?.url
+      );
+
+      if (image) {
+        setBuildingPhoto(
+          image.imageinfo[0].thumburl ||
+          image.imageinfo[0].url
+        );
       }
-    } catch (err) {
-      console.log("Pencarian foto venue gagal.");
+    } catch {
+      // Foto venue bersifat opsional.
     } finally {
-      setIsLoadingImage(false);
+      setPhotoLoading(false);
     }
   };
 
+  // Memilih lokasi dari hasil pencarian
+  const selectLocation = (item) => {
+    const address = item.address || {};
+
+    const addressParts = [
+      address.road ||
+        address.pedestrian ||
+        address.footway,
+
+      address.suburb ||
+        address.neighbourhood ||
+        address.quarter,
+
+      address.city ||
+        address.town ||
+        address.village ||
+        address.municipality,
+
+      address.state,
+      address.postcode,
+      address.country,
+    ].filter(Boolean);
+
+    const fullAddress = addressParts.length
+      ? [...new Set(addressParts)].join(", ")
+      : item.display_name || "";
+
+    const venueName =
+      item.name ||
+      item.namedetails?.name ||
+      item.display_name?.split(",")[0] ||
+      searchQuery.trim();
+
+    const location = {
+      name: venueName,
+      address: fullAddress,
+      displayName: item.display_name,
+    };
+
+    setSelectedLocation(location);
+
+    setForm((previous) => ({
+      ...previous,
+      location_name: venueName,
+      location_address: fullAddress,
+    }));
+
+    setSearchQuery(venueName);
+    setShowDropdown(false);
+    setError("");
+
+    findVenuePhoto(venueName);
+  };
+
+  const clearLocation = () => {
+    setSelectedLocation(null);
+    setBuildingPhoto("");
+
+    setForm((previous) => ({
+      ...previous,
+      location_name: "",
+      location_address: "",
+    }));
+
+    setSearchQuery("");
+  };
+
+  // Menambah kategori tiket
+  const addCategory = () => {
+    setTicketCategories((previous) => [
+      ...previous,
+      {
+        id: crypto.randomUUID(),
+        name: "",
+        price: "",
+        quota: "",
+        benefit: "",
+      },
+    ]);
+  };
+
+  const removeCategory = (id) => {
+    setTicketCategories((previous) =>
+      previous.filter((cat) => cat.id !== id)
+    );
+  };
+
+  const handleCategoryChange = (
+    id,
+    field,
+    value
+  ) => {
+    setTicketCategories((previous) =>
+      previous.map((cat) =>
+        cat.id === id
+          ? {
+              ...cat,
+              [field]: value,
+            }
+          : cat
+      )
+    );
+  };
+
+  // Menyimpan event
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!form.title.trim()) return setError("Judul konser wajib diisi.");
-    if (!form.artist.trim()) return setError("Nama artis wajib diisi.");
-    if (!form.location.trim()) return setError("Lokasi konser wajib diisi.");
-    if (!form.venue.trim()) return setError("Nama venue wajib diisi.");
-    if (!form.event_date) return setError("Tanggal konser wajib diisi.");
-    if (!form.event_time) return setError("Jam konser wajib diisi.");
-    if (!categories.length) return setError("Tambahkan minimal satu kategori tiket.");
-
-    const categoryNames = categories.map((c) => c.name.trim().toLowerCase());
-    if (categoryNames.some((name) => !name)) return setError("Nama setiap kategori tiket wajib diisi.");
-    if (new Set(categoryNames).size !== categoryNames.length) return setError("Nama kategori tiket tidak boleh sama.");
-
-    for (const category of categories) {
-      if (category.price === "" || !Number.isFinite(Number(category.price)) || Number(category.price) < 0) {
-        return setError(`Harga kategori ${category.name} tidak valid.`);
-      }
-      if (category.quota === "" || !Number.isInteger(Number(category.quota)) || Number(category.quota) <= 0) {
-        return setError(`Kuota kategori ${category.name} harus lebih dari 0.`);
-      }
+    if (
+      !form.title.trim() ||
+      !form.artist.trim() ||
+      !form.event_date ||
+      !form.event_time ||
+      !form.location_name.trim()
+    ) {
+      setError(
+        "Harap lengkapi Nama Event, Artis, Tanggal, Waktu Mulai, dan Lokasi."
+      );
+      return;
     }
 
-    const totalQuota = categories.reduce((total, c) => total + Number(c.quota), 0);
-    const lowestPrice = Math.min(...categories.map((c) => Number(c.price)));
+    if (!selectedLocation) {
+      setError(
+        "Pilih lokasi dari hasil pencarian agar nama dan alamat venue terisi dengan benar."
+      );
+      return;
+    }
+
+    if (!denah) {
+      setError("Harap unggah foto denah venue.");
+      return;
+    }
+
+    const invalidCat = ticketCategories.find(
+      (cat) =>
+        !cat.name.trim() ||
+        cat.price === "" ||
+        cat.quota === "" ||
+        Number(cat.price) < 0 ||
+        Number(cat.quota) < 1
+    );
+
+    if (invalidCat) {
+      setError(
+        "Nama, harga, dan kuota tiket wajib diisi dengan benar untuk semua kategori."
+      );
+      return;
+    }
 
     try {
-      setLoading(true);
-      const formData = new FormData();
-      Object.entries(form).forEach(([key, value]) => formData.append(key, value));
-      formData.append("price", String(lowestPrice));
-      formData.append("available_tickets", String(totalQuota));
-      formData.append("categories", JSON.stringify(categories.map((c) => ({
-        name: c.name.trim(), price: Number(c.price), quota: Number(c.quota),
-        description: c.description.trim(), benefits: c.benefits.trim(),
-      }))));
+      setSaving(true);
 
-      if (selectedLocation) {
-        formData.append("venue_address", selectedLocation.display_name);
-        formData.append("latitude", selectedLocation.lat);
-        formData.append("longitude", selectedLocation.lon);
+      const formData = new FormData();
+
+      formData.append("title", form.title.trim());
+      formData.append("artist", form.artist.trim());
+      formData.append("genre", form.genre.trim());
+      formData.append("event_date", form.event_date);
+      formData.append("event_time", form.event_time);
+      formData.append("event_time_end", form.event_time_end);
+
+      formData.append(
+        "venue",
+        form.location_name.trim()
+      );
+
+      formData.append(
+        "location",
+        form.location_address.trim() ||
+          form.location_name.trim()
+      );
+
+      formData.append(
+        "description",
+        form.description.trim()
+      );
+
+      if (poster) {
+        formData.append("image", poster);
       }
 
-      if (poster) formData.append("image", poster);
-      
-      // --- TAMBAHAN BARU: Kirim foto venue ke backend ---
-      if (venueImage) formData.append("venue_image", venueImage);
+      if (buildingPhoto) {
+        formData.append("venue_image", buildingPhoto);
+      }
 
-      const result = await apiRequest("/concerts", { method: "POST", body: formData });
-      alert(result.message || "Event berhasil disimpan sebagai Draft.");
+      if (denah) {
+        formData.append("venue_map_image", denah);
+      }
+
+      const formattedCategories =
+        ticketCategories.map((cat) => ({
+          name: cat.name.trim(),
+          price: Number(cat.price),
+          quota: Number(cat.quota),
+          zone: "ALL",
+          zone_type: "SEATING",
+          benefits: cat.benefit.trim(),
+        }));
+
+      formData.append(
+        "categories",
+        JSON.stringify(formattedCategories)
+      );
+
+      formData.append("venue_layout", "rectangle");
+
+      formData.append(
+        "venue_layout_config",
+        JSON.stringify({
+          template: "rectangle",
+          zones: [],
+        })
+      );
+
+      const result = await apiRequest(
+        "/concerts",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (result.success === false) {
+        throw new Error(
+          result.message || "Gagal menyimpan event."
+        );
+      }
+
       router.push("/organizer/events");
     } catch (err) {
-      setError(err.message || "Gagal menyimpan event.");
+      setError(
+        err.message || "Gagal menyimpan event."
+      );
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  const inputClass = "w-full rounded-xl border border-[#E6DCCB] bg-[#FDFBF7] px-4 py-3 text-sm text-[#17111F] placeholder:text-[#B3A998] outline-none transition-all hover:border-[#D9C9A8] focus:border-[#C29B4F] focus:bg-white focus:ring-4 focus:ring-[#C29B4F]/15";
-  const labelClass = "mb-2 block text-[13px] font-semibold text-[#3A2F45]";
+  // Tanggal minimal adalah hari ini
+  const today = new Date();
 
-  const totalQuota = categories.reduce((total, c) => total + (Number(c.quota) || 0), 0);
-  const lowestPrice = categories.length
-    ? Math.min(...categories.map((c) => (c.price === "" ? Infinity : Number(c.price))))
-    : 0;
-
-  const formatRupiah = (value) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number.isFinite(value) ? value : 0);
-
-  const mapQuery = selectedLocation ? selectedLocation.display_name : [form.venue, form.location].filter(Boolean).join(", ");
-  const googleMapUrl = mapQuery ? `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed` : "";
-
-  const categoriesValid = categories.length > 0 && categories.every((c) => c.name.trim() && c.price !== "" && Number(c.price) >= 0 && c.quota !== "" && Number(c.quota) > 0);
-  const checklist = [
-    { label: "Judul & artis", done: !!form.title.trim() && !!form.artist.trim() },
-    { label: "Tanggal & jam", done: !!form.event_date && !!form.event_time },
-    { label: "Kota & venue", done: !!form.location.trim() && !!form.venue.trim() },
-    { label: "Kategori tiket", done: categoriesValid },
-  ];
-  const doneCount = checklist.filter((c) => c.done).length;
-  const progress = Math.round((doneCount / checklist.length) * 100);
-
-  const prettyDate = form.event_date
-    ? new Date(`${form.event_date}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-    : "Tanggal belum dipilih";
-
-  const sectionHead = (Icon, title, subtitle) => (
-    <div className="mb-6 flex items-center gap-3.5 border-b border-[#F1E9D8] pb-5">
-      <div className={chipClass}><Icon size={20} /></div>
-      <div>
-        <h2 className={titleClass}>{title}</h2>
-        <p className={subtitleClass}>{subtitle}</p>
-      </div>
-    </div>
-  );
+  const minDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-7 pb-14 pt-6">
+    <div className="mx-auto max-w-6xl space-y-6 pb-14">
       {/* HEADER */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1E1727] via-[#17111F] to-[#0F0A15] px-6 py-7 shadow-lg ring-1 ring-[#D9B872]/15 sm:px-9 sm:py-8">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#D9B872]/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-[#7541A6]/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <Link href="/organizer/events" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[#B9AEC4] transition hover:text-[#E4C887]">
-              <ArrowLeft size={16} /> Kembali ke event
-            </Link>
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-[32px]">Buat event baru</h1>
-            <p className="mt-2 max-w-md text-sm leading-6 text-[#A99FB5]">Lengkapi informasi event sebelum menyimpannya.</p>
-          </div>
-          <div className="w-full sm:w-60">
-            <div className="mb-2 flex items-center justify-between text-xs font-semibold">
-              <span className="text-[#B9AEC4]">Kelengkapan data</span>
-              <span className="text-[#E4C887]">{progress}%</span>
+      <div>
+        <Link
+          href="/organizer/events"
+          className="mb-4 inline-flex items-center gap-2 text-xs font-bold text-[#8061A0] transition hover:text-[#50316D]"
+        >
+          <ArrowLeft size={15} />
+          Kembali ke Daftar Event
+        </Link>
+
+        <div className="relative overflow-hidden rounded-3xl bg-[#24182D] px-6 py-8 text-white shadow-[0_12px_35px_rgba(36,24,45,0.12)] md:px-9 md:py-9">
+          <div className="relative max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#C4A46C]/25 bg-[#C4A46C]/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#E4CC9C]">
+              <Sparkles size={12} />
+              Organizer Workspace
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-[#DDBC78] to-[#C29B4F] transition-all duration-500" style={{ width: `${progress}%` }} />
-            </div>
+
+            <h1 className="text-2xl font-black tracking-tight md:text-3xl">
+              Buat Event Baru
+            </h1>
+
+            <p className="mt-2 text-sm leading-relaxed text-white/65">
+              Lengkapi informasi event, pilih lokasi venue,
+              lalu atur kategori tiket dan materi promosi.
+            </p>
           </div>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
-          {/* KOLOM UTAMA */}
-          <div className="space-y-7 lg:col-span-8">
-            {/* INFORMASI UTAMA + POSTER */}
-            <section className={cardClass}>
-              {sectionHead(Music2, "Informasi utama", "Detail dasar event, penampil, dan poster")}
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-[210px_1fr]">
-                {/* POSTER */}
-                <div>
-                  <div className="group relative flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#DCCBA6] bg-[#FDFBF7] transition hover:border-[#C29B4F] hover:bg-[#FAF6EC]">
-                    {preview ? (
-                      <>
-                        <img src={preview} alt="Preview poster" className="absolute inset-0 h-full w-full object-cover" />
-                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#120D19]/70 opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
-                          <RefreshCw size={24} className="mb-2 text-[#E4C887]" />
-                          <p className="text-sm font-semibold text-white">Ganti poster</p>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="p-4 text-center">
-                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#1E1727] to-[#120D19] text-[#D9B872] shadow-md ring-1 ring-[#D9B872]/25">
-                          <ImageIcon size={22} />
-                        </div>
-                        <p className="text-sm font-bold text-[#17111F]">Upload poster</p>
-                        <p className="mt-1.5 text-[11px] leading-4 text-[#8A7F72]">Gambar portrait<br />Maksimal 5MB</p>
-                      </div>
-                    )}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePosterChange} className="absolute inset-0 z-20 cursor-pointer opacity-0" />
-                  </div>
-                  {poster ? (
-                    <button type="button" onClick={() => setPoster(null)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100">
-                      <Trash2 size={15} /> Hapus poster
-                    </button>
+      {/* ERROR */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-700">
+          <Info size={18} className="mt-0.5 shrink-0" />
+          <p>{error}</p>
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6"
+      >
+        {/* 1. INFORMASI EVENT */}
+        <section className="overflow-visible rounded-2xl border border-[#EAE5ED] bg-white shadow-sm">
+          <SectionHeader
+            icon={Music2}
+            title="1. Informasi Event"
+            description="Informasi utama mengenai event yang akan dibuat."
+          />
+
+          <div className="grid gap-x-6 gap-y-5 p-5 md:grid-cols-2 md:p-7">
+            <div>
+              <label className={labelClass}>
+                Nama Event <span className="text-red-500">*</span>
+              </label>
+
+              <input
+                name="title"
+                value={form.title}
+                onChange={handleChange}
+                placeholder="Contoh: Hindia - Tur Perayaan"
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Nama Artis <span className="text-red-500">*</span>
+              </label>
+
+              <input
+                name="artist"
+                value={form.artist}
+                onChange={handleChange}
+                placeholder="Contoh: Hindia"
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Genre Musik
+              </label>
+
+              <select
+                name="genre"
+                value={form.genre}
+                onChange={handleChange}
+                className={inputClass}
+              >
+                <option value="">Pilih genre</option>
+                <option value="Pop">Pop</option>
+                <option value="Rock">Rock</option>
+                <option value="Indie">Indie</option>
+                <option value="Jazz">Jazz</option>
+                <option value="R&B">R&B</option>
+                <option value="Hip Hop">Hip Hop</option>
+                <option value="Electronic">Electronic</option>
+              </select>
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Tanggal Event <span className="text-red-500">*</span>
+              </label>
+
+              <input
+                type="date"
+                name="event_date"
+                value={form.event_date}
+                onChange={handleChange}
+                min={minDate}
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Waktu Mulai <span className="text-red-500">*</span>
+              </label>
+
+              <input
+                type="time"
+                name="event_time"
+                value={form.event_time}
+                onChange={handleChange}
+                className={inputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Waktu Selesai
+              </label>
+
+              <input
+                type="time"
+                name="event_time_end"
+                value={form.event_time_end}
+                onChange={handleChange}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className={labelClass}>
+                Deskripsi Event
+              </label>
+
+              <textarea
+                name="description"
+                value={form.description}
+                onChange={handleChange}
+                rows={4}
+                placeholder="Ceritakan informasi mengenai konser..."
+                className={`${inputClass} resize-y`}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* 2. LOKASI EVENT */}
+        <section className="overflow-visible rounded-2xl border border-[#EAE5ED] bg-white shadow-sm">
+          <SectionHeader
+            icon={Building2}
+            title="2. Lokasi Event"
+            description="Cari nama stadion atau venue. Nama dan alamat akan terisi otomatis dari hasil pencarian."
+          />
+
+          <div className="space-y-5 p-5 md:p-7">
+            {/* PENCARIAN LOKASI */}
+            <div
+              className="relative"
+              ref={dropdownRef}
+            >
+              <label className={labelClass}>
+                Cari Stadion / Gedung / Venue{" "}
+                <span className="text-red-500">*</span>
+              </label>
+
+              <div className="relative">
+                <Search
+                  size={18}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9A8BA5]"
+                />
+
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSelectedLocation(null);
+                    setBuildingPhoto("");
+
+                    setForm((prev) => ({
+                      ...prev,
+                      location_name: "",
+                      location_address: "",
+                    }));
+                  }}
+                  onFocus={() =>
+                    searchResults.length > 0 &&
+                    setShowDropdown(true)
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                    }
+                  }}
+                  placeholder="Ketik contoh: Stadion Gelora Bung Karno"
+                  className={`${inputClass} pl-11 pr-12`}
+                  autoComplete="off"
+                />
+
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[#9A8BA5]">
+                  {isSearching ? (
+                    <Loader2
+                      size={18}
+                      className="animate-spin"
+                    />
                   ) : (
-                    <p className="mt-3 text-center text-[11px] leading-4 text-[#9A8F80]">Dipakai sebagai thumbnail event</p>
+                    <Search size={18} />
                   )}
                 </div>
-
-                {/* FIELDS */}
-                <div className="grid grid-cols-1 content-start gap-5">
-                  <div>
-                    <label className={labelClass}>Judul Konser <span className="text-[#C29B4F]">*</span></label>
-                    <input name="title" value={form.title} onChange={handleChange} placeholder="Contoh: Hindia — Berdansalah" className={inputClass} required />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Artis / Line-up <span className="text-[#C29B4F]">*</span></label>
-                    <input name="artist" value={form.artist} onChange={handleChange} placeholder="Nama artis atau line-up" className={inputClass} required />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Genre Musik</label>
-                    <select name="genre" value={form.genre} onChange={handleChange} className={inputClass}>
-                      <option value="">Pilih genre musik</option>
-                      {genres.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* WAKTU & LOKASI */}
-            <section className={cardClass}>
-              {sectionHead(MapPin, "Waktu & lokasi", "Tentukan waktu dan tempat event berlangsung")}
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>Tanggal <span className="text-[#C29B4F]">*</span></label>
-                  <input type="date" name="event_date" value={form.event_date} onChange={handleChange} className={inputClass} required />
-                </div>
-                <div>
-                  <label className={labelClass}>Jam <span className="text-[#C29B4F]">*</span></label>
-                  <input type="time" name="event_time" value={form.event_time} onChange={handleChange} className={inputClass} required />
-                </div>
-                <div>
-                  <label className={labelClass}>Kota <span className="text-[#C29B4F]">*</span></label>
-                  <input name="location" value={form.location} onChange={handleChange} placeholder="Contoh: Jakarta" className={inputClass} required />
-                </div>
-                <div>
-                  <label className={labelClass}>Nama Venue <span className="text-[#C29B4F]">*</span></label>
-                  <input name="venue" value={form.venue} onChange={handleChange} placeholder="Contoh: Indonesia Arena" className={inputClass} required />
-                </div>
               </div>
 
-              {/* SEARCH LOCATION */}
-              <div className="mt-6 rounded-xl border border-[#EADFC8] bg-[#FAF6EC] p-4 sm:p-5">
-                <label className="mb-1 block text-sm font-semibold text-[#17111F]">Cari lokasi venue</label>
-                <p className="mb-3 text-xs text-[#8A7F72]">Pilih lokasi dari hasil pencarian untuk mendapatkan titik peta yang lebih akurat.</p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input type="text" value={locationQuery} onChange={(e) => setLocationQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchLocation(); } }} placeholder="Cari gedung, arena, atau alamat..." className={inputClass} />
-                  <button type="button" onClick={searchLocation} disabled={searchingLocation} className={`${goldButton} shrink-0`}>
-                    {searchingLocation ? <RefreshCw size={16} className="animate-spin" /> : <Search size={16} />}
-                    {searchingLocation ? "Mencari..." : "Cari lokasi"}
-                  </button>
-                </div>
-                {locationResults.length > 0 && (
-                  <div className="mt-3 divide-y divide-[#F1E9D8] overflow-hidden rounded-xl border border-[#EADFC8] bg-white shadow-sm">
-                    {locationResults.map((place) => (
-                      <button key={place.place_id} type="button" onClick={() => selectLocation(place)} className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-[#FAF6EC]">
-                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#17111F] text-[#D9B872]"><MapPin size={16} /></div>
-                        <span className="min-w-0">
-                          <span className="block text-sm font-semibold text-[#17111F]">{place.name || place.display_name.split(",")[0]}</span>
-                          <span className="mt-1 block text-xs leading-5 text-[#8A7F72]">{place.display_name}</span>
+              <p className="mt-2 text-[11px] text-[#918A99]">
+                Ketik minimal 3 karakter. Pilih salah satu hasil
+                agar nama dan alamat venue terisi otomatis.
+              </p>
+
+              {/* HASIL PENCARIAN */}
+              {showDropdown && (
+                <div className="absolute z-30 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-[#EAE5ED] bg-white shadow-xl">
+                  {searchResults.length > 0 ? (
+                    searchResults.map((item) => (
+                      <button
+                        key={`${item.osm_type}-${item.osm_id}`}
+                        type="button"
+                        onClick={() => selectLocation(item)}
+                        className="flex w-full items-start gap-3 border-b border-[#F0ECF2] px-4 py-3.5 text-left transition last:border-0 hover:bg-[#FAF8FC]"
+                      >
+                        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F4EFF8] text-[#7541A6]">
+                          <MapPin size={17} />
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-[#292333]">
+                            {item.name ||
+                              item.display_name?.split(",")[0]}
+                          </span>
+
+                          <span className="mt-1 block text-xs leading-relaxed text-[#918A99]">
+                            {item.display_name}
+                          </span>
                         </span>
                       </button>
-                    ))}
-                  </div>
-                )}
-                {selectedLocation && (
-                  <div className="mt-3 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-4">
-                    <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-emerald-800">Lokasi berhasil dipilih</p>
-                      <p className="mt-1 text-xs leading-5 text-emerald-700">{selectedLocation.display_name}</p>
+                    ))
+                  ) : (
+                    <div className="px-4 py-5 text-center text-sm text-[#918A99]">
+                      {isSearching
+                        ? "Sedang mencari lokasi..."
+                        : "Lokasi belum ditemukan. Coba kata kunci lain."}
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-              {/* MAP + FOTO VENUE */}
-              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="overflow-hidden rounded-xl border border-[#EADFC8] bg-white">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#EADFC8] bg-[#FAF6EC] px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <MapPin size={16} className="text-[#A8843E]" />
-                      <p className="text-sm font-semibold text-[#17111F]">Peta lokasi</p>
+            {/* LOKASI TERPILIH */}
+            {selectedLocation ? (
+              <div className="space-y-5 rounded-2xl border border-[#DCD0E6] bg-[#FCFAFD] p-4 md:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEE6F5] text-[#7541A6]">
+                      <CheckCircle2 size={20} />
                     </div>
-                    {mapQuery && (
-                      <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A8843E] transition hover:text-[#7F6229]">
-                        Buka Maps <ExternalLink size={13} />
-                      </a>
-                    )}
+
+                    <div>
+                      <p className="text-sm font-extrabold text-[#292333]">
+                        Lokasi berhasil dipilih
+                      </p>
+
+                      <p className="mt-1 text-xs text-[#918A99]">
+                        Periksa kembali alamat venue sebelum
+                        menyimpan event.
+                      </p>
+                    </div>
                   </div>
-                  <div className="h-[260px]">
-                    {mapQuery ? (
-                      <iframe key={mapQuery} src={googleMapUrl} width="100%" height="100%" style={{ border: 0 }} loading="lazy" allowFullScreen referrerPolicy="no-referrer-when-downgrade" title="Peta Lokasi Venue" />
+
+                  <button
+                    type="button"
+                    onClick={clearLocation}
+                    className="inline-flex items-center gap-1.5 self-start rounded-lg px-3 py-2 text-xs font-bold text-red-500 transition hover:bg-red-50"
+                  >
+                    <X size={14} />
+                    Ganti lokasi
+                  </button>
+                </div>
+
+                {/* NAMA DAN ALAMAT VENUE */}
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  <div className="flex flex-col">
+                    <label className={labelClass}>
+                      Nama Lokasi / Gedung
+                    </label>
+
+                    <textarea
+                      name="location_name"
+                      value={form.location_name}
+                      onChange={handleChange}
+                      rows={7}
+                      placeholder="Masukkan nama lokasi atau gedung"
+                      className={`${inputClass} min-h-[220px] flex-1 resize-y text-base leading-7`}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col">
+                    <label className={labelClass}>
+                      Alamat Lengkap
+                    </label>
+
+                    <textarea
+                      name="location_address"
+                      value={form.location_address}
+                      onChange={handleChange}
+                      rows={7}
+                      placeholder="Masukkan alamat lengkap venue"
+                      className={`${inputClass} min-h-[220px] flex-1 resize-y text-base leading-7`}
+                    />
+                  </div>
+                </div>
+
+                {/* FOTO VENUE */}
+                <div className="w-full">
+                  <p className={labelClass}>
+                    Foto Venue (Opsional)
+                  </p>
+
+                  <div className="flex h-[420px] min-h-[420px] w-full items-center justify-center overflow-hidden rounded-xl border border-[#EAE5ED] bg-white">
+                    {buildingPhoto ? (
+                      <img
+                        src={buildingPhoto}
+                        alt={`Foto ${selectedLocation.name}`}
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
-                      <div className="flex h-full flex-col items-center justify-center bg-[#FDFBF7] px-6 text-center">
-                        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F3EBD9] text-[#A8843E]"><MapPin size={22} /></div>
-                        <p className="text-sm font-semibold text-[#3A2F45]">Peta akan tampil di sini</p>
-                        <p className="mt-1 text-xs text-[#8A7F72]">Masukkan venue atau kota dulu</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      <div className="px-5 py-8 text-center">
+                        {photoLoading ? (
+                          <Loader2
+                            className="mx-auto animate-spin text-[#9670B5]"
+                            size={24}
+                          />
+                        ) : (
+                          <ImageIcon
+                            className="mx-auto text-[#B6AABD]"
+                            size={28}
+                          />
+                        )}
 
-                <div className="overflow-hidden rounded-xl border border-[#EADFC8] bg-white">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#EADFC8] bg-[#FAF6EC] px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <ImageIcon size={16} className="text-[#A8843E]" />
-                      <p className="text-sm font-semibold text-[#17111F]">Foto venue</p>
-                    </div>
-                    {isLoadingImage && <RefreshCw size={15} className="animate-spin text-[#A8843E]" />}
-                  </div>
-                  <div className="relative flex h-[260px] items-center justify-center overflow-hidden bg-[#F6F1E6]">
-                    {isLoadingImage ? (
-                      <div className="animate-pulse p-5 text-center">
-                        <ImageIcon size={32} className="mx-auto mb-3 text-[#C29B4F]/60" />
-                        <p className="text-xs font-medium text-[#8A7F72]">Mencari foto venue...</p>
-                      </div>
-                    ) : venueImage ? (
-                      <img src={venueImage} alt={`Foto ${form.venue}`} className="absolute inset-0 h-full w-full object-cover" onError={() => setVenueImage(null)} />
-                    ) : (
-                      <div className="flex flex-col items-center p-6 text-center">
-                        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#B3A998]"><ImageIcon size={22} /></div>
-                        <p className="text-sm font-medium text-[#8A7F72]">{selectedLocation ? "Foto referensi venue tidak ditemukan." : "Pilih lokasi untuk melihat foto venue."}</p>
+                        <p className="mt-3 text-xs font-semibold text-[#716A79]">
+                          {photoLoading
+                            ? "Mencari foto venue..."
+                            : "Foto venue belum tersedia"}
+                        </p>
+
+                        <p className="mt-1 text-[11px] text-[#A39AA9]">
+                          Kamu tetap bisa melanjutkan tanpa foto venue.
+                        </p>
                       </div>
                     )}
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120D19]/90 to-transparent px-5 pb-4 pt-10">
-                      <p className="truncate text-sm font-semibold text-white">{form.venue || "Nama venue belum diisi"}</p>
-                    </div>
                   </div>
                 </div>
               </div>
-            </section>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#DDD5E3] bg-[#FAF9FB] px-5 py-8 text-center">
+                <MapPin
+                  size={25}
+                  className="mx-auto text-[#A998B5]"
+                />
 
-            {/* KATEGORI TIKET */}
-            <section className={cardClass}>
-              <div className="mb-6 flex flex-col gap-4 border-b border-[#F1E9D8] pb-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3.5">
-                  <div className={chipClass}><Ticket size={20} /></div>
-                  <div>
-                    <h2 className={titleClass}>Kategori tiket</h2>
-                    <p className={subtitleClass}>Atur harga, kuota, dan benefit tiket</p>
-                  </div>
+                <p className="mt-2 text-sm font-bold text-[#51475A]">
+                  Belum ada lokasi yang dipilih
+                </p>
+
+                <p className="mt-1 text-xs text-[#918A99]">
+                  Hasil pencarian venue akan muncul di bawah
+                  kolom pencarian.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 3. INFORMASI TIKET DAN DENAH */}
+        <section className="overflow-hidden rounded-2xl border border-[#EAE5ED] bg-white shadow-sm">
+          <SectionHeader
+            icon={Ticket}
+            title="3. Informasi Tiket & Denah"
+            description="Unggah denah venue dan atur kategori tiket yang tersedia."
+          />
+
+          <div className="space-y-7 p-5 md:p-7">
+            <UploadPanel
+              title="Foto Denah Venue"
+              description="Unggah denah area atau pembagian zona tempat duduk. Area unggah menggunakan lebar penuh."
+              preview={denahPreview}
+              onRemove={removeDenah}
+              onChange={handleDenahChange}
+              required
+              previewFit="object-contain"
+            />
+
+            <div className="border-t border-[#F0ECF2] pt-6">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-[#393143]">
+                    Kategori Tiket
+                  </h3>
+
+                  <p className="mt-1 text-xs text-[#918A99]">
+                    Tentukan nama kategori, harga, kuota,
+                    dan benefit tiket.
+                  </p>
                 </div>
-                <button type="button" onClick={addCategory} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D9B872]/60 bg-[#FAF3DF] px-4 py-2.5 text-sm font-semibold text-[#7F6229] transition hover:bg-[#F5E9C6]">
-                  <Plus size={16} /> Tambah kategori
+
+                <button
+                  type="button"
+                  onClick={addCategory}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F4EFF8] px-3 py-2.5 text-xs font-bold text-[#7541A6] transition hover:bg-[#E8DEF1]"
+                >
+                  <Plus size={14} />
+                  Tambah Kategori
                 </button>
               </div>
+
               <div className="space-y-4">
-                {categories.map((category, index) => (
-                  <div key={index} className="overflow-hidden rounded-xl border border-[#EADFC8] bg-white">
-                    <div className="flex items-center justify-between bg-gradient-to-r from-[#1E1727] to-[#17111F] px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-[#DDBC78] to-[#C29B4F] text-xs font-bold text-[#17111F]">{index + 1}</span>
-                        <span className="truncate text-sm font-semibold text-white">{category.name || `Kategori ${index + 1}`}</span>
+                {ticketCategories.map((cat, idx) => (
+                  <div
+                    key={cat.id}
+                    className="rounded-xl border border-[#EAE5ED] bg-[#FAF9FB] p-4 md:p-5"
+                  >
+                    <div className="mb-4 flex items-center gap-3 border-b border-[#EAE5ED] pb-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#9670B5] text-xs font-bold text-white">
+                        {idx + 1}
                       </div>
-                      <button type="button" onClick={() => removeCategory(index)} disabled={categories.length === 1} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-white/10 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-30">
-                        <Trash2 size={14} /> Hapus
-                      </button>
+
+                      <h4 className="text-sm font-bold text-[#292333]">
+                        Kategori {idx + 1}
+                      </h4>
+
+                      {ticketCategories.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeCategory(cat.id)}
+                          className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-red-500 hover:underline"
+                        >
+                          <Trash2 size={14} />
+                          Hapus
+                        </button>
+                      )}
                     </div>
-                    <div className="grid grid-cols-1 gap-5 p-4 sm:grid-cols-3 sm:p-5">
+
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className={labelClass}>Nama kategori <span className="text-[#C29B4F]">*</span></label>
-                        <input value={category.name} onChange={(e) => handleCategoryChange(index, "name", e.target.value)} placeholder="Reguler, VIP, VVIP" className={inputClass} required />
+                        <label className={labelClass}>
+                          Nama Kategori{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+
+                        <input
+                          value={cat.name}
+                          onChange={(e) =>
+                            handleCategoryChange(
+                              cat.id,
+                              "name",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Contoh: VIP, Festival, Reguler"
+                          className={inputClass}
+                          required
+                        />
                       </div>
+
                       <div>
-                        <label className={labelClass}>Harga tiket (Rp) <span className="text-[#C29B4F]">*</span></label>
-                        <input type="number" min="0" value={category.price} onChange={(e) => handleCategoryChange(index, "price", e.target.value)} placeholder="150000" className={inputClass} required />
+                        <label className={labelClass}>
+                          Harga (Rp){" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+
+                        <input
+                          type="number"
+                          min="0"
+                          value={cat.price}
+                          onChange={(e) =>
+                            handleCategoryChange(
+                              cat.id,
+                              "price",
+                              e.target.value
+                            )
+                          }
+                          placeholder="150000"
+                          className={inputClass}
+                          required
+                        />
                       </div>
+
                       <div>
-                        <label className={labelClass}>Kuota tiket <span className="text-[#C29B4F]">*</span></label>
-                        <input type="number" min="1" value={category.quota} onChange={(e) => handleCategoryChange(index, "quota", e.target.value)} placeholder="500" className={inputClass} required />
+                        <label className={labelClass}>
+                          Kuota Tiket{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+
+                        <input
+                          type="number"
+                          min="1"
+                          value={cat.quota}
+                          onChange={(e) =>
+                            handleCategoryChange(
+                              cat.id,
+                              "quota",
+                              e.target.value
+                            )
+                          }
+                          placeholder="100"
+                          className={inputClass}
+                          required
+                        />
                       </div>
-                      <div className="sm:col-span-3">
-                        <label className={labelClass}>Deskripsi singkat</label>
-                        <input value={category.description} onChange={(e) => handleCategoryChange(index, "description", e.target.value)} placeholder="Area berdiri, area duduk..." className={inputClass} />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className={labelClass}>Benefit tiket</label>
-                        <textarea value={category.benefits} onChange={(e) => handleCategoryChange(index, "benefits", e.target.value)} rows={3} placeholder="Akses masuk, merchandise, fasilitas..." className={`${inputClass} resize-y`} />
+
+                      <div>
+                        <label className={labelClass}>
+                          Benefit (Opsional)
+                        </label>
+
+                        <input
+                          value={cat.benefit}
+                          onChange={(e) =>
+                            handleCategoryChange(
+                              cat.id,
+                              "benefit",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Contoh: Dapat T-Shirt"
+                          className={inputClass}
+                        />
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-            </section>
-
-            {/* DESKRIPSI */}
-            <section className={cardClass}>
-              {sectionHead(Info, "Deskripsi event", "Informasi yang akan diketahui pengunjung")}
-              <textarea name="description" value={form.description} onChange={handleChange} rows={7} placeholder="Tuliskan informasi lengkap mengenai konser, penampil, rangkaian acara, dan hal penting lainnya..." className={`${inputClass} resize-y leading-6`} />
-            </section>
-          </div>
-
-          {/* KOLOM RINGKASAN */}
-          <aside className="lg:sticky lg:top-6 lg:col-span-4">
-            <div className="overflow-hidden rounded-2xl bg-gradient-to-b from-[#1E1727] to-[#120D19] shadow-xl ring-1 ring-[#D9B872]/20">
-              <div className="p-6">
-                <p className="text-xs font-semibold text-[#D9B872]">Pratinjau event</p>
-                <h3 className="mt-3 line-clamp-2 text-xl font-bold leading-snug text-white">{form.title || "Judul konser"}</h3>
-                <p className="mt-1 text-sm text-[#B9AEC4]">{form.artist || "Nama artis"}{form.genre ? ` • ${form.genre}` : ""}</p>
-                <div className="mt-5 space-y-2.5 text-[13px] text-[#D6CEDD]">
-                  <div className="flex items-start gap-2.5">
-                    <Ticket size={15} className="mt-0.5 shrink-0 text-[#D9B872]" />
-                    <span>{prettyDate}{form.event_time ? `, ${form.event_time} WIB` : ""}</span>
-                  </div>
-                  <div className="flex items-start gap-2.5">
-                    <MapPin size={15} className="mt-0.5 shrink-0 text-[#D9B872]" />
-                    <span>{form.venue || "Venue belum diisi"}{form.location ? `, ${form.location}` : ""}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="relative">
-                <div className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-white" />
-                <div className="absolute -right-3 -top-3 h-6 w-6 rounded-full bg-white" />
-                <div className="border-t border-dashed border-white/15" />
-              </div>
-              <div className="grid grid-cols-2 gap-4 p-6">
-                <div>
-                  <p className="text-[11px] text-[#9A90A6]">Harga mulai dari</p>
-                  <p className="mt-1 text-lg font-bold text-[#E4C887]">{formatRupiah(lowestPrice)}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#9A90A6]">Total kuota</p>
-                  <p className="mt-1 text-lg font-bold text-white">{totalQuota.toLocaleString("id-ID")}<span className="ml-1 text-xs font-medium text-[#9A90A6]">tiket</span></p>
-                </div>
-              </div>
-              <div className="border-t border-white/10 bg-white/[0.03] px-6 py-5">
-                <p className="mb-3 text-xs font-semibold text-[#B9AEC4]">Yang perlu dilengkapi</p>
-                <ul className="space-y-2.5">
-                  {checklist.map((item) => (
-                    <li key={item.label} className="flex items-center gap-2.5 text-[13px]">
-                      <span className={`flex h-5 w-5 items-center justify-center rounded-full transition ${item.done ? "bg-[#D9B872] text-[#17111F]" : "border border-white/20 text-transparent"}`}>
-                        <CheckCircle2 size={13} />
-                      </span>
-                      <span className={item.done ? "text-white" : "text-[#9A90A6]"}>{item.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="space-y-3 p-6 pt-5">
-                {error && (
-                  <div className="flex items-start gap-2.5 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-[13px] font-medium text-red-200">
-                    <Info size={16} className="mt-0.5 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                )}
-                <button type="submit" disabled={loading} className={`${goldButton} w-full py-3.5`}>
-                  {loading ? <RefreshCw size={17} className="animate-spin" /> : <Save size={17} />}
-                  {loading ? "Menyimpan..." : "Simpan event"}
-                </button>
-                <p className="text-center text-[11px] leading-4 text-[#9A90A6]">Event disimpan sebagai <span className="font-semibold text-[#E4C887]">Draft</span> dan bisa dikelola kembali.</p>
-              </div>
             </div>
-          </aside>
+          </div>
+        </section>
+
+        {/* 4. POSTER EVENT */}
+        <section className="overflow-hidden rounded-2xl border border-[#EAE5ED] bg-white shadow-sm">
+          <SectionHeader
+            icon={ImageIcon}
+            title="4. Poster Event"
+            description="Unggah poster promosi event. Area unggah dan pratinjau menggunakan lebar penuh."
+          />
+
+          <div className="p-5 md:p-7">
+            <UploadPanel
+              title="Poster Konser"
+              description="Gunakan poster dengan informasi event yang jelas. Format JPG, PNG, atau WebP."
+              preview={posterPreview}
+              onRemove={removePoster}
+              onChange={handlePosterChange}
+              previewFit="object-contain"
+            />
+          </div>
+        </section>
+
+        {/* TOMBOL SIMPAN */}
+        <div className="flex flex-col-reverse justify-between gap-3 border-t border-[#ECE8EF] pt-6 sm:flex-row sm:items-center">
+          <Link
+            href="/organizer/events"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E3EA] bg-white px-6 py-3.5 text-sm font-bold text-[#716A79] transition hover:border-[#CFC3D8] hover:bg-[#FAF9FB]"
+          >
+            <ArrowLeft size={16} />
+            Batal
+          </Link>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#24182D] px-7 py-3.5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(36,24,45,0.16)] transition hover:bg-[#3A2945] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {saving ? (
+              <RefreshCw
+                size={17}
+                className="animate-spin"
+              />
+            ) : (
+              <Save size={17} />
+            )}
+
+            {saving ? "Menyimpan..." : "Simpan Event"}
+          </button>
         </div>
       </form>
     </div>

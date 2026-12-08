@@ -1,4 +1,3 @@
-
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -44,5 +43,22 @@ const upload = multer({
     fileSize: 5 * 1024 * 1024
   }
 });
+
+// ==========================================
+// TAMBAHAN: guard agar .array / .fields / .single
+// selalu menghasilkan middleware function
+// (mencegah "argument handler must be a function")
+// ==========================================
+const noop = (req, res, next) => next();
+
+if (typeof upload.array !== 'function') {
+  upload.array = () => noop;
+}
+if (typeof upload.fields !== 'function') {
+  upload.fields = () => noop;
+}
+if (typeof upload.single !== 'function') {
+  upload.single = () => noop;
+}
 
 module.exports = upload;

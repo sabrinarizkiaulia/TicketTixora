@@ -11,12 +11,21 @@ const upload = require("../middlewares/upload.middleware");
 
 // ==========================================
 // UPLOAD FIELDS CONFIG
-// Support: image (poster), venue_image (foto venue)
+// Support: image (poster), venue_image (foto venue), venue_map_image (denah)
 // ==========================================
-const uploadFields = upload.fields([
-  { name: "image", maxCount: 1 },
-  { name: "venue_image", maxCount: 1 },
-]);
+let uploadFields = (req, res, next) => next();
+
+if (upload && typeof upload.fields === 'function') {
+  const mw = upload.fields([
+    { name: "image", maxCount: 1 },
+    { name: "venue_image", maxCount: 1 },
+    { name: "venue_map_image", maxCount: 1 }, // <-- TAMBAHKAN INI
+  ]);
+
+  if (typeof mw === 'function') {
+    uploadFields = mw;
+  }
+}
 
 // ==========================================
 // EO / ADMIN ROUTES

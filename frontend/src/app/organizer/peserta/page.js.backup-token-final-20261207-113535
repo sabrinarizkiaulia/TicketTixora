@@ -1,0 +1,1050 @@
+
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getSession } from "next-auth/react";
+import {
+  Users,
+  UserRound,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  Clock3,
+  XCircle,
+  CalendarDays,
+  MapPin,
+  Mail,
+  Ticket,
+  Eye,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  AlertCircle,
+  Filter,
+  ClipboardCheck,
+  Hash,
+} from "lucide-react";
+
+import { API_BASE } from "@/lib/api";
+
+const PAGE_SIZE = 10;
+
+function formatDate(value) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatDateTime(value) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function normalizeStatus(status) {
+  const value = String(status || "").toUpperCase();
+
+  if (value === "CHECKED_IN") return "CHECKED_IN";
+  if (value === "CANCELLED") return "CANCELLED";
+
+  return "VALID";
+}
+
+function StatusBadge({ status }) {
+  const normalized = normalizeStatus(status);
+
+  const config = {
+    VALID: {
+      label: "Belum Hadir",
+      icon: Clock3,
+      className: "bg-amber-50 text-amber-700 border-amber-200",
+    },
+    CHECKED_IN: {
+      label: "Sudah Hadir",
+      icon: CheckCircle2,
+      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    CANCELLED: {
+      label: "Dibatalkan",
+      icon: XCircle,
+      className: "bg-red-50 text-red-700 border-red-200",
+    },
+  };
+
+  const item = config[normalized];
+  const Icon = item.icon;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${item.className}`}
+    >
+      <Icon size={13} />
+      {item.label}
+    </span>
+  );
+}
+
+function SummaryCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  accent,
+}) {
+  const styles = {
+    purple: {
+      icon: "bg-purple-100 text-purple-700",
+      line: "bg-purple-500",
+    },
+    green: {
+      icon: "bg-emerald-100 text-emerald-700",
+      line: "bg-emerald-500",
+    },
+    amber: {
+      icon: "bg-amber-100 text-amber-700",
+      line: "bg-amber-500",
+    },
+    red: {
+      icon: "bg-red-100 text-red-700",
+      line: "bg-red-500",
+    },
+  };
+
+  const style = styles[accent] || styles.purple;
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-[#E9E3EF] bg-white p-5 shadow-sm">
+      <div
+        className={`absolute left-0 top-0 h-full w-1 ${style.line}`}
+      />
+
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-[#8A8199]">
+            {title}
+          </p>
+
+          <p className="mt-3 text-3xl font-bold tracking-tight text-[#241B33]">
+            {value}
+          </p>
+
+          <p className="mt-1 text-xs text-[#9A92A5]">
+            {description}
+          </p>
+        </div>
+
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${style.icon}`}
+        >
+          <Icon size={21} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ filtered }) {
+  return (
+    <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F1EBF8] text-[#6D3FC9]">
+        <Users size={30} />
+      </div>
+
+      <h3 className="mt-4 text-base font-bold text-[#241B33]">
+        {filtered ? "Peserta tidak ditemukan" : "Belum ada peserta"}
+      </h3>
+
+      <p className="mt-2 max-w-md text-sm leading-6 text-[#8A8199]">
+        {filtered
+          ? "Tidak ada peserta yang sesuai dengan pencarian atau filter yang dipilih."
+          : "Peserta akan muncul setelah pembayaran berhasil dan e-ticket diterbitkan."}
+      </p>
+    </div>
+  );
+}
+
+function DetailRow({ label, value, icon: Icon }) {
+  return (
+    <div className="flex items-start gap-3 border-b border-[#F0ECF3] py-3 last:border-0">
+      {Icon && (
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4EFF9] text-[#6D3FC9]">
+          <Icon size={15} />
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-[#9690A0]">{label}</p>
+        <p className="mt-1 break-all text-sm font-semibold text-[#332944]">
+          {value || "-"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default function DataPesertaPage() {
+  const [participants, setParticipants] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [selectedConcert, setSelectedConcert] = useState("ALL");
+  const [selectedStatus, setSelectedStatus] = useState("ALL");
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedParticipant, setSelectedParticipant] = useState(null);
+
+  const fetchParticipants = useCallback(async (isRefresh = false) => {
+    try {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setError("");
+
+      const session = await getSession();
+      const token = session?.user?.accessToken;
+
+      if (!token) {
+        throw new Error(
+          "Sesi login tidak ditemukan. Silakan login kembali."
+        );
+      }
+
+      const response = await fetch(`${API_BASE}/eo/attendees`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Gagal mengambil data peserta."
+        );
+      }
+
+      let rows = [];
+
+      if (Array.isArray(result)) {
+        rows = result;
+      } else if (Array.isArray(result.data)) {
+        rows = result.data;
+      } else if (Array.isArray(result.data?.data)) {
+        rows = result.data.data;
+      } else if (Array.isArray(result.attendees)) {
+        rows = result.attendees;
+      }
+
+      // Data peserta hanya berasal dari pesanan yang sudah dibayar.
+      rows = rows.filter((item) => {
+        if (!item.order_status) return true;
+
+        return (
+          String(item.order_status).toUpperCase() === "PAID"
+        );
+      });
+
+      setParticipants(rows);
+      setCurrentPage(1);
+    } catch (err) {
+      console.error("FETCH DATA PESERTA ERROR:", err);
+
+      setParticipants([]);
+      setError(
+        err.message || "Terjadi kesalahan saat mengambil data peserta."
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchParticipants();
+  }, [fetchParticipants]);
+
+  const concerts = useMemo(() => {
+    const map = new Map();
+
+    participants.forEach((item) => {
+      if (item.concert_id === undefined || item.concert_id === null) {
+        return;
+      }
+
+      const id = String(item.concert_id);
+
+      if (!map.has(id)) {
+        map.set(id, {
+          id,
+          title: item.concert_title || "Konser tanpa nama",
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [participants]);
+
+  const filteredParticipants = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+
+    return participants.filter((item) => {
+      const searchable = [
+        item.ticket_code,
+        item.booking_code,
+        item.attendee_name,
+        item.attendee_email,
+        item.concert_title,
+        item.category_name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      const matchesSearch =
+        !keyword || searchable.includes(keyword);
+
+      const matchesConcert =
+        selectedConcert === "ALL" ||
+        String(item.concert_id) === selectedConcert;
+
+      const matchesStatus =
+        selectedStatus === "ALL" ||
+        normalizeStatus(item.ticket_status) === selectedStatus;
+
+      return (
+        matchesSearch &&
+        matchesConcert &&
+        matchesStatus
+      );
+    });
+  }, [
+    participants,
+    search,
+    selectedConcert,
+    selectedStatus,
+  ]);
+
+  const stats = useMemo(() => {
+    return {
+      total: participants.length,
+
+      checkedIn: participants.filter(
+        (item) =>
+          normalizeStatus(item.ticket_status) === "CHECKED_IN"
+      ).length,
+
+      valid: participants.filter(
+        (item) =>
+          normalizeStatus(item.ticket_status) === "VALID"
+      ).length,
+
+      cancelled: participants.filter(
+        (item) =>
+          normalizeStatus(item.ticket_status) === "CANCELLED"
+      ).length,
+    };
+  }, [participants]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredParticipants.length / PAGE_SIZE)
+  );
+
+  const paginatedParticipants = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+
+    return filteredParticipants.slice(
+      start,
+      start + PAGE_SIZE
+    );
+  }, [filteredParticipants, currentPage]);
+
+  const resetFilters = () => {
+    setSearch("");
+    setSelectedConcert("ALL");
+    setSelectedStatus("ALL");
+    setCurrentPage(1);
+  };
+
+  const hasFilter =
+    search.trim() !== "" ||
+    selectedConcert !== "ALL" ||
+    selectedStatus !== "ALL";
+
+  const startNumber =
+    filteredParticipants.length === 0
+      ? 0
+      : (currentPage - 1) * PAGE_SIZE + 1;
+
+  const endNumber = Math.min(
+    currentPage * PAGE_SIZE,
+    filteredParticipants.length
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F7F5FA] p-4 md:p-7">
+      <div className="mx-auto max-w-[1500px] space-y-6">
+
+        {/* HEADER */}
+        <div className="overflow-hidden rounded-2xl bg-[#241B33] shadow-sm">
+          <div className="relative flex flex-col justify-between gap-5 p-6 md:flex-row md:items-center md:p-8">
+            <div className="absolute -right-12 -top-24 h-64 w-64 rounded-full border-[35px] border-white/5" />
+            <div className="absolute -bottom-28 right-44 h-52 w-52 rounded-full bg-[#6D3FC9]/20 blur-2xl" />
+
+            <div className="relative z-10">
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-purple-200">
+                <ClipboardCheck size={15} />
+                Manajemen Kehadiran
+              </div>
+
+              <h1 className="text-2xl font-bold text-white md:text-3xl">
+                Data Peserta
+              </h1>
+
+              <p className="mt-2 max-w-xl text-sm leading-6 text-purple-100/70">
+                Pantau identitas pemegang tiket, status kehadiran,
+                dan aktivitas check-in pada seluruh konser Anda.
+              </p>
+            </div>
+
+            <div className="relative z-10 flex flex-wrap items-center gap-3">
+              <div className="rounded-xl border border-white/10 bg-white/10 px-4 py-3">
+                <p className="text-xs text-purple-100/70">
+                  Total peserta
+                </p>
+
+                <p className="mt-1 text-2xl font-bold text-white">
+                  {loading
+                    ? "..."
+                    : stats.total.toLocaleString("id-ID")}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => fetchParticipants(true)}
+                disabled={loading || refreshing}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-[#4C2A8C] transition hover:bg-purple-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw
+                  size={16}
+                  className={refreshing ? "animate-spin" : ""}
+                />
+                {refreshing ? "Memuat..." : "Perbarui"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* SUMMARY */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <SummaryCard
+            title="Total Peserta"
+            value={loading ? "..." : stats.total}
+            description="Seluruh e-ticket yang diterbitkan"
+            icon={Users}
+            accent="purple"
+          />
+
+          <SummaryCard
+            title="Sudah Check-in"
+            value={loading ? "..." : stats.checkedIn}
+            description="Peserta yang sudah hadir"
+            icon={CheckCircle2}
+            accent="green"
+          />
+
+          <SummaryCard
+            title="Belum Check-in"
+            value={loading ? "..." : stats.valid}
+            description="Peserta yang belum hadir"
+            icon={Clock3}
+            accent="amber"
+          />
+
+          <SummaryCard
+            title="Tiket Dibatalkan"
+            value={loading ? "..." : stats.cancelled}
+            description="Tiket dengan status dibatalkan"
+            icon={XCircle}
+            accent="red"
+          />
+        </div>
+
+        {/* CHECK-IN OVERVIEW */}
+        <div className="rounded-2xl border border-[#E9E3EF] bg-white p-5 shadow-sm md:p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-bold text-[#241B33]">
+                Ringkasan Kehadiran
+              </h2>
+
+              <p className="mt-1 text-xs text-[#8A8199]">
+                Perbandingan peserta yang sudah dan belum check-in.
+              </p>
+            </div>
+
+            <p className="text-sm font-bold text-[#6D3FC9]">
+              {stats.total > 0
+                ? `${Math.round(
+                    (stats.checkedIn / stats.total) * 100
+                  )}% sudah hadir`
+                : "Belum ada data"}
+            </p>
+          </div>
+
+          <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#F0ECF4]">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              style={{
+                width:
+                  stats.total > 0
+                    ? `${(stats.checkedIn / stats.total) * 100}%`
+                    : "0%",
+              }}
+            />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-5 text-xs text-[#8A8199]">
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              Sudah hadir: {stats.checkedIn}
+            </span>
+
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#E9E3EF]" />
+              Belum hadir: {stats.valid}
+            </span>
+          </div>
+        </div>
+
+        {/* ERROR */}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+
+            <div className="flex-1">
+              <p className="font-bold">
+                Data peserta gagal dimuat
+              </p>
+
+              <p className="mt-1">{error}</p>
+
+              <button
+                type="button"
+                onClick={() => fetchParticipants()}
+                className="mt-2 font-semibold underline"
+              >
+                Coba lagi
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* PARTICIPANT LIST */}
+        <div className="overflow-hidden rounded-2xl border border-[#E9E3EF] bg-white shadow-sm">
+
+          {/* LIST HEADER */}
+          <div className="border-b border-[#EEEAF2] p-5 md:p-6">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+              <div>
+                <div className="flex items-center gap-2">
+                  <div className="rounded-lg bg-[#F1EBF8] p-2 text-[#6D3FC9]">
+                    <Users size={18} />
+                  </div>
+
+                  <h2 className="text-lg font-bold text-[#241B33]">
+                    Daftar Kehadiran Peserta
+                  </h2>
+                </div>
+
+                <p className="mt-2 text-xs text-[#8A8199]">
+                  Daftar pemegang tiket dari transaksi yang berhasil.
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-[#F7F5FA] px-3 py-2 text-xs font-semibold text-[#6D3FC9]">
+                {filteredParticipants.length} peserta ditemukan
+              </div>
+            </div>
+
+            {/* FILTERS */}
+            <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-[1fr_220px_200px]">
+              <div className="relative">
+                <Search
+                  size={17}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A49AAF]"
+                />
+
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Cari nama, email, kode tiket..."
+                  className="w-full rounded-xl border border-[#E6E1EE] bg-[#FCFBFD] py-3 pl-10 pr-4 text-sm text-[#241B33] outline-none transition placeholder:text-[#A49AAF] focus:border-[#8B68CF] focus:ring-2 focus:ring-purple-100"
+                />
+              </div>
+
+              <select
+                value={selectedConcert}
+                onChange={(e) => {
+                  setSelectedConcert(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-[#E6E1EE] bg-white px-3 py-3 text-sm text-[#4C2A8C] outline-none focus:border-[#8B68CF]"
+              >
+                <option value="ALL">Semua Konser</option>
+
+                {concerts.map((concert) => (
+                  <option key={concert.id} value={concert.id}>
+                    {concert.title}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={selectedStatus}
+                onChange={(e) => {
+                  setSelectedStatus(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-[#E6E1EE] bg-white px-3 py-3 text-sm text-[#4C2A8C] outline-none focus:border-[#8B68CF]"
+              >
+                <option value="ALL">Semua Kehadiran</option>
+                <option value="VALID">Belum Hadir</option>
+                <option value="CHECKED_IN">Sudah Hadir</option>
+                <option value="CANCELLED">Dibatalkan</option>
+              </select>
+            </div>
+
+            {hasFilter && (
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <p className="flex items-center gap-1.5 text-xs text-[#8A8199]">
+                  <Filter size={13} />
+                  Filter sedang diterapkan
+                </p>
+
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-xs font-bold text-[#6D3FC9] hover:underline"
+                >
+                  Hapus semua filter
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* TABLE */}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left">
+              <thead className="bg-[#F8F6FA]">
+                <tr className="text-xs font-bold uppercase tracking-wide text-[#8A8199]">
+                  <th className="px-5 py-4">Peserta</th>
+                  <th className="px-5 py-4">Informasi Konser</th>
+                  <th className="px-5 py-4">Tiket</th>
+                  <th className="px-5 py-4">Status Kehadiran</th>
+                  <th className="px-5 py-4">Waktu Check-in</th>
+                  <th className="px-5 py-4 text-center">Aksi</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#F0ECF3]">
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-16 text-center">
+                      <Loader2
+                        size={28}
+                        className="mx-auto animate-spin text-[#6D3FC9]"
+                      />
+
+                      <p className="mt-3 text-sm text-[#8A8199]">
+                        Mengambil data peserta...
+                      </p>
+                    </td>
+                  </tr>
+                ) : paginatedParticipants.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>
+                      <EmptyState filtered={hasFilter} />
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedParticipants.map((item, index) => (
+                    <tr
+                      key={
+                        item.ticket_id ||
+                        item.id ||
+                        item.ticket_code ||
+                        index
+                      }
+                      className="transition hover:bg-[#FCFAFE]"
+                    >
+                      {/* PESERTA */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F0EAF8] text-[#6D3FC9]">
+                            <UserRound size={19} />
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#241B33]">
+                              {item.attendee_name || "-"}
+                            </p>
+
+                            <p className="mt-1 flex items-center gap-1 text-xs text-[#8A8199]">
+                              <Mail size={12} />
+                              {item.attendee_email || "-"}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* KONSER */}
+                      <td className="max-w-[220px] px-5 py-4">
+                        <p className="truncate text-sm font-bold text-[#332944]">
+                          {item.concert_title || "-"}
+                        </p>
+
+                        <p className="mt-1 flex items-center gap-1 text-xs text-[#8A8199]">
+                          <CalendarDays size={12} />
+                          {formatDate(item.event_date)}
+                        </p>
+
+                        <p className="mt-1 flex items-center gap-1 text-xs text-[#8A8199]">
+                          <MapPin size={12} />
+                          {item.venue || "-"}
+                        </p>
+                      </td>
+
+                      {/* TIKET */}
+                      <td className="px-5 py-4">
+                        <p className="text-sm font-bold text-[#4C2A8C]">
+                          {item.ticket_code || "-"}
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#8A8199]">
+                          {item.category_name || "-"}
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#A49AAF]">
+                          Booking: {item.booking_code || "-"}
+                        </p>
+                      </td>
+
+                      {/* STATUS */}
+                      <td className="px-5 py-4">
+                        <StatusBadge status={item.ticket_status} />
+                      </td>
+
+                      {/* CHECK-IN */}
+                      <td className="px-5 py-4">
+                        {item.checked_in_at ? (
+                          <div>
+                            <p className="text-sm font-semibold text-[#332944]">
+                              {formatDate(item.checked_in_at)}
+                            </p>
+
+                            <p className="mt-1 text-xs text-[#8A8199]">
+                              {new Date(
+                                item.checked_in_at
+                              ).toLocaleTimeString("id-ID", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#A49AAF]">
+                            Belum check-in
+                          </span>
+                        )}
+                      </td>
+
+                      {/* DETAIL */}
+                      <td className="px-5 py-4 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedParticipant(item)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1EE] px-3 py-2 text-xs font-bold text-[#6D3FC9] transition hover:border-[#6D3FC9] hover:bg-[#F7F3FC]"
+                        >
+                          <Eye size={14} />
+                          Detail
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* PAGINATION */}
+          {!loading && filteredParticipants.length > 0 && (
+            <div className="flex flex-col gap-3 border-t border-[#E9E3EF] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[#8A8199]">
+                Menampilkan{" "}
+                <span className="font-bold text-[#241B33]">
+                  {startNumber}-{endNumber}
+                </span>{" "}
+                dari{" "}
+                <span className="font-bold text-[#241B33]">
+                  {filteredParticipants.length}
+                </span>{" "}
+                peserta
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() =>
+                    setCurrentPage((page) => page - 1)
+                  }
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6E1EE] text-[#6D3FC9] transition hover:bg-[#F7F3FC] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft size={17} />
+                </button>
+
+                <span className="px-2 text-xs font-semibold text-[#4C2A8C]">
+                  {currentPage} / {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((page) => page + 1)
+                  }
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6E1EE] text-[#6D3FC9] transition hover:bg-[#F7F3FC] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* DETAIL MODAL */}
+        {selectedParticipant && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#170F20]/60 p-4 backdrop-blur-sm"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) {
+                setSelectedParticipant(null);
+              }
+            }}
+          >
+            <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+
+              {/* MODAL HEADER */}
+              <div className="relative overflow-hidden bg-[#241B33] px-6 py-6">
+                <div className="absolute -right-8 -top-16 h-40 w-40 rounded-full border-[20px] border-white/5" />
+
+                <div className="relative flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-purple-200">
+                      Profil Kehadiran
+                    </p>
+
+                    <h2 className="mt-2 text-xl font-bold text-white">
+                      Detail Peserta
+                    </h2>
+
+                    <p className="mt-1 text-sm text-purple-100/70">
+                      Informasi pemegang tiket konser
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedParticipant(null)}
+                    className="rounded-lg bg-white/10 p-2 text-white transition hover:bg-white/20"
+                  >
+                    <X size={19} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-5 p-6">
+
+                {/* PROFILE */}
+                <div className="flex items-center gap-4 rounded-xl border border-[#E9E3EF] bg-[#FCFAFD] p-4">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#F0EAF8] text-[#6D3FC9]">
+                    <UserRound size={27} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-base font-bold text-[#241B33]">
+                      {selectedParticipant.attendee_name || "-"}
+                    </h3>
+
+                    <p className="mt-1 break-all text-xs text-[#8A8199]">
+                      {selectedParticipant.attendee_email || "-"}
+                    </p>
+
+                    <div className="mt-2">
+                      <StatusBadge
+                        status={selectedParticipant.ticket_status}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* TICKET */}
+                <section>
+                  <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241B33]">
+                    <Ticket size={17} className="text-[#6D3FC9]" />
+                    Informasi Tiket
+                  </h3>
+
+                  <div className="rounded-xl border border-[#E9E3EF] px-4">
+                    <DetailRow
+                      label="Kode E-Ticket"
+                      value={selectedParticipant.ticket_code}
+                      icon={Hash}
+                    />
+
+                    <DetailRow
+                      label="Kode Booking"
+                      value={selectedParticipant.booking_code}
+                      icon={Ticket}
+                    />
+
+                    <DetailRow
+                      label="Kategori Tiket"
+                      value={selectedParticipant.category_name}
+                    />
+
+                    <DetailRow
+                      label="Tanggal Tiket Dibuat"
+                      value={formatDateTime(
+                        selectedParticipant.ticket_created_at
+                      )}
+                      icon={CalendarDays}
+                    />
+                  </div>
+                </section>
+
+                {/* CONCERT */}
+                <section>
+                  <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241B33]">
+                    <CalendarDays
+                      size={17}
+                      className="text-[#6D3FC9]"
+                    />
+                    Informasi Konser
+                  </h3>
+
+                  <div className="rounded-xl border border-[#E9E3EF] px-4">
+                    <DetailRow
+                      label="Nama Konser"
+                      value={selectedParticipant.concert_title}
+                    />
+
+                    <DetailRow
+                      label="Tanggal Konser"
+                      value={formatDate(
+                        selectedParticipant.event_date
+                      )}
+                    />
+
+                    <DetailRow
+                      label="Waktu Konser"
+                      value={selectedParticipant.event_time}
+                    />
+
+                    <DetailRow
+                      label="Lokasi"
+                      value={selectedParticipant.venue}
+                      icon={MapPin}
+                    />
+                  </div>
+                </section>
+
+                {/* ATTENDANCE */}
+                <section>
+                  <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241B33]">
+                    <ClipboardCheck
+                      size={17}
+                      className="text-[#6D3FC9]"
+                    />
+                    Riwayat Kehadiran
+                  </h3>
+
+                  <div className="rounded-xl border border-[#E9E3EF] px-4">
+                    <DetailRow
+                      label="Status Kehadiran"
+                      value={
+                        normalizeStatus(
+                          selectedParticipant.ticket_status
+                        ) === "CHECKED_IN"
+                          ? "Sudah Check-in"
+                          : normalizeStatus(
+                              selectedParticipant.ticket_status
+                            ) === "CANCELLED"
+                          ? "Dibatalkan"
+                          : "Belum Check-in"
+                      }
+                    />
+
+                    <DetailRow
+                      label="Waktu Check-in"
+                      value={formatDateTime(
+                        selectedParticipant.checked_in_at
+                      )}
+                      icon={Clock3}
+                    />
+                  </div>
+                </section>
+
+                <div className="flex justify-end border-t border-[#EEEAF2] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedParticipant(null)}
+                    className="rounded-xl bg-[#6D3FC9] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#4C2A8C]"
+                  >
+                    Tutup Detail
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

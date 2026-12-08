@@ -16,9 +16,10 @@ router.get('/status/:orderId', authenticate, authorize('USER'), paymentControlle
 router.get('/my-tickets', authenticate, authorize('USER'), paymentController.getMyTickets);
 
 // ==========================================
-// TESTING MANUAL SYNC (Opsional)
+// MANUAL SYNC (SOLUSI 502 BAD GATEWAY)
 // ==========================================
-// Gunakan ini jika webhook dari Midtrans lambat / gagal masuk
+// Bisa diakses via GET atau POST, pastikan fungsinya ada di controller
 router.get('/sync/:orderId', authenticate, paymentController.syncPaymentStatus);
+router.post('/sync/:orderId', authenticate, paymentController.syncPaymentStatus);
 
 module.exports = router;

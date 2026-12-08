@@ -1,16 +1,20 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { 
-  Heart, 
-  MapPin, 
-  CalendarDays, 
-  Trash2, 
+import {
+  Heart,
+  MapPin,
+  CalendarDays,
+  Trash2,
   LoaderCircle,
-  Music
+  Music,
+  ArrowUpRight,
+  Ticket,
 } from "lucide-react";
 import { customerApi } from "@/lib/api";
+
 function formatRupiah(value) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -28,10 +32,10 @@ export default function CustomerFavoritesPage() {
     try {
       setLoading(true);
       const result = await customerApi.getFavorites();
-      
+
       const list = result?.favorites || result?.data || [];
       setFavorites(Array.isArray(list) ? list : []);
-      
+
       setError("");
     } catch (err) {
       setError(err.message || "Gagal mengambil data favorit.");
@@ -51,7 +55,9 @@ export default function CustomerFavoritesPage() {
     try {
       await customerApi.removeFavorite(concertId);
       setFavorites((current) =>
-        current.filter((item) => Number(item.concert_id) !== Number(concertId))
+        current.filter(
+          (item) => Number(item.concert_id) !== Number(concertId)
+        )
       );
     } catch (err) {
       alert(err.message || "Gagal menghapus favorit.");
@@ -60,11 +66,14 @@ export default function CustomerFavoritesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 bg-[#F7F6FA]">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#7136A5]/10">
-          <LoaderCircle className="animate-spin text-[#7136A5]" size={32} />
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 bg-transparent">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-purple-500/20 bg-[#1e162b]">
+          <LoaderCircle
+            className="animate-spin text-[#a78bfa]"
+            size={32}
+          />
         </div>
-        <p className="text-sm font-medium text-[#858092]">
+        <p className="text-sm font-medium text-slate-400">
           Memuat favorit...
         </p>
       </div>
@@ -73,167 +82,267 @@ export default function CustomerFavoritesPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      
-      {/* ================= HEADER BARU (Tanpa Koleksi Pribadi & Bintang) ================= */}
-      <div className="relative mb-8 overflow-hidden rounded-[32px] bg-gradient-to-br from-[#241332] via-[#3a1c52] to-[#7136A5] p-8 sm:p-10 shadow-2xl shadow-[#7136A5]/20">
-        {/* Ornamen Latar */}
-        <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-[#A875D4]/20 blur-3xl" />
-        
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+
+      {/* HEADER */}
+      <div className="relative mb-10 overflow-hidden rounded-[28px] border border-purple-500/20 bg-gradient-to-br from-[#241b33] via-[#1e162b] to-[#2a1f3d] p-7 shadow-xl shadow-black/10 sm:p-9">
+
+        <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#6d3fc9]/20 blur-3xl" />
+        <div className="absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-[#4c2a8c]/20 blur-3xl" />
+
+        <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+
           <div>
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-[#2a1f3d] px-3 py-1.5 text-xs font-bold tracking-wider text-[#a78bfa]">
+              <Heart size={13} />
+              KOLEKSI FAVORIT
+            </div>
+
+            <h1 className="text-3xl font-black tracking-tight text-[#6d3fc9] sm:text-4xl">
               Konser Favorit
             </h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/70 sm:text-base">
-              Kumpulan konser yang telah kamu simpan. Temukan kembali keseruan yang menantimu.
+
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-400 sm:text-base">
+              Kumpulan konser yang telah kamu simpan. Temukan kembali
+              keseruan yang menantimu.
             </p>
           </div>
-          
-          {/* Statistik Ringkas (Kanan) */}
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-md text-center min-w-[140px]">
-              <Music size={22} className="mx-auto mb-2 text-[#D9B7F5]" />
-              <p className="text-3xl font-black text-white">{favorites.length}</p>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-white/50 mt-1">Total Disimpan</p>
+
+          {/* STATISTIK */}
+          <div className="shrink-0">
+            <div className="flex min-w-[165px] items-center gap-4 rounded-2xl border border-purple-500/20 bg-[#2a1f3d]/80 p-5 shadow-lg backdrop-blur-md">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#6d3fc9]/20 text-[#a78bfa]">
+                <Music size={24} />
+              </div>
+
+              <div>
+                <p className="text-3xl font-black leading-none text-[#d8b4fe]">
+                  {favorites.length}
+                </p>
+                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Total Disimpan
+                </p>
+              </div>
             </div>
           </div>
+
         </div>
       </div>
 
+      {/* ERROR */}
       {error && (
-        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-600">
+        <div className="mb-6 rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 text-sm font-semibold text-rose-300">
           {error}
         </div>
       )}
 
-      {/* ================= KONTEN ================= */}
+      {/* KONTEN */}
       {favorites.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[#EAE5F0] bg-white px-6 py-20 text-center shadow-sm">
-          <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#F7F4FA]">
-            <Heart className="text-[#C6A3DE]" size={48} />
+        <div className="rounded-3xl border border-dashed border-purple-500/25 bg-[#1e162b] px-6 py-20 text-center shadow-sm">
+
+          <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full border border-purple-500/20 bg-[#2a1f3d]">
+            <Heart className="text-[#a78bfa]" size={46} />
           </div>
-          <h2 className="mt-6 text-2xl font-bold text-[#241332]">
+
+          <h2 className="mt-6 text-2xl font-bold text-[#6d3fc9]">
             Belum ada konser favorit
           </h2>
-          <p className="mt-2 text-sm text-[#858092] max-w-md mx-auto">
-            Simpan konser yang kamu sukai agar mudah ditemukan kembali. Jelajahi berbagai konser seru dan klik ikon hati untuk menyimpannya.
+
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
+            Simpan konser yang kamu sukai agar mudah ditemukan kembali.
+            Jelajahi berbagai konser seru dan klik ikon hati untuk
+            menyimpannya.
           </p>
+
           <Link
             href="/customer/events"
-            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#7136A5] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#7136A5]/20 transition hover:bg-[#5F2D8C]"
+            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#6d3fc9] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-purple-900/20 transition hover:bg-[#4c2a8c]"
           >
             Jelajahi Konser
+            <ArrowUpRight size={17} />
           </Link>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {favorites.map((item) => {
-            const imageUrl = item.image_url;
-            const eventDate = item.event_date;
+        <>
+          {/* JUDUL DAFTAR */}
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-[#6d3fc9]">
+                Koleksi Konser
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Konser yang sudah kamu simpan
+              </p>
+            </div>
 
-            return (
-              <article
-                key={item.favorite_id}
-                className="group flex flex-col overflow-hidden rounded-[24px] border border-[#EAE5F0] bg-white transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:shadow-[#7136A5]/10"
-              >
-                {/* Gambar Konser */}
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F7F4FA]">
-                  {imageUrl ? (
-                    <img
-                      src={
-                        imageUrl.startsWith("http")
-                          ? imageUrl
-                          : `http://localhost:5000${imageUrl}`
-                      }
-                      alt={item.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
-                      // Mencegah ikon gambar rusak jika URL tidak valid
-                      onError={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextSibling.style.display = 'flex';
-                      }}
-                    />
-                  ) : null}
-                  
-                  {/* Fallback jika gambar kosong atau error */}
-                  <div 
-                    className={`absolute inset-0 flex items-center justify-center text-[#C6A3DE] ${imageUrl ? 'hidden' : 'flex'}`}
-                  >
-                    <Heart size={42} />
-                  </div>
+            <div className="rounded-xl border border-purple-500/20 bg-[#1e162b] px-4 py-2 text-xs font-bold text-[#a78bfa]">
+              {favorites.length} Konser
+            </div>
+          </div>
 
-                  {/* Badge Genre */}
-                  <div className="absolute left-4 top-4 rounded-xl bg-white/95 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[#7136A5] shadow-sm backdrop-blur-md z-10">
-                    {item.genre || "Konser"}
-                  </div>
-                </div>
+          {/* GRID CARD */}
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 
-                {/* Konten Kartu */}
-                <div className="flex flex-1 flex-col p-5">
-                  <h2 className="line-clamp-2 text-lg font-extrabold leading-tight text-[#241332] transition-colors group-hover:text-[#7136A5]">
-                    {item.title}
-                  </h2>
-                  <p className="mt-1 text-sm font-semibold text-[#858092]">
-                    {item.artist || "Various Artists"}
-                  </p>
+            {favorites.map((item) => {
+              const imageUrl = item.image_url;
+              const eventDate = item.event_date;
 
-                  <div className="mt-4 space-y-3 text-xs font-medium text-[#858092]">
-                    <p className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F7F4FA] text-[#7136A5]">
-                        <CalendarDays size={14} />
-                      </div>
-                      {eventDate
-                        ? new Date(eventDate).toLocaleDateString("id-ID", {
-                            day: "numeric",
-                            month: "long",
-                            year: "numeric",
-                          })
-                        : "-"}
-                    </p>
-                    <p className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F7F4FA] text-[#7136A5]">
-                        <MapPin size={14} />
-                      </div>
-                      <span className="line-clamp-1">{item.location || item.venue || "-"}</span>
-                    </p>
-                  </div>
+              return (
+                <article
+                  key={item.favorite_id}
+                  className="group relative flex flex-col overflow-hidden rounded-[26px] border border-purple-500/20 bg-[#1e162b] shadow-lg shadow-black/10 transition-all duration-500 hover:-translate-y-2 hover:border-purple-400/40 hover:shadow-2xl hover:shadow-purple-950/30"
+                >
 
-                  {/* Harga & Tombol */}
-                  <div className="mt-auto pt-5">
-                    <div className="mb-4 flex items-end justify-between">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#A19AAA]">
-                          Mulai Dari
-                        </p>
-                        <p className="text-lg font-black text-[#241332]">
-                          {formatRupiah(item.price)}
-                        </p>
+                  {/* POSTER */}
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#2a1f3d]">
+
+                    {imageUrl ? (
+                      <img
+                        src={
+                          imageUrl.startsWith("http")
+                            ? imageUrl
+                            : `http://localhost:5000${imageUrl}`
+                        }
+                        alt={item.title}
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                        onError={(e) => {
+                          e.target.style.display = "none";
+                          e.target.nextSibling.style.display = "flex";
+                        }}
+                      />
+                    ) : null}
+
+                    {/* FALLBACK GAMBAR */}
+                    <div
+                      className={`absolute inset-0 items-center justify-center bg-gradient-to-br from-[#2a1f3d] to-[#1e162b] text-[#a78bfa] ${
+                        imageUrl ? "hidden" : "flex"
+                      }`}
+                    >
+                      <div className="flex flex-col items-center gap-2">
+                        <Music size={42} />
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                          Poster Konser
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    {/* OVERLAY */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#130e1c]/80 via-transparent to-black/10 opacity-80 transition-opacity duration-500 group-hover:opacity-100" />
+
+                    {/* BADGE GENRE */}
+                    <div className="absolute left-4 top-4 rounded-xl border border-purple-300/20 bg-[#1e162b]/90 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-[#d8b4fe] shadow-lg backdrop-blur-md">
+                      {item.genre || "Konser"}
+                    </div>
+
+                    {/* ICON FAVORIT */}
+                    <div className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-rose-400/20 bg-[#1e162b]/85 text-rose-400 shadow-lg backdrop-blur-md">
+                      <Heart size={18} className="fill-rose-500" />
+                    </div>
+
+                    {/* ARTIST DI ATAS GAMBAR */}
+                    <div className="absolute bottom-4 left-4 right-4">
+                      <p className="text-xs font-semibold text-white/80">
+                        {item.artist || "Various Artists"}
+                      </p>
+                    </div>
+
+                  </div>
+
+                  {/* ISI CARD */}
+                  <div className="flex flex-1 flex-col p-5">
+
+                    {/* JUDUL */}
+                    <h2 className="line-clamp-2 min-h-[48px] text-lg font-extrabold leading-snug text-[#d8b4fe] transition-colors duration-300 group-hover:text-[#a78bfa]">
+                      {item.title}
+                    </h2>
+
+                    {/* INFORMASI */}
+                    <div className="mt-5 space-y-3">
+
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-500/15 bg-[#2a1f3d] text-[#a78bfa]">
+                          <CalendarDays size={16} />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Tanggal Acara
+                          </p>
+                          <p className="mt-0.5 truncate text-xs font-semibold text-slate-300">
+                            {eventDate
+                              ? new Date(eventDate).toLocaleDateString(
+                                  "id-ID",
+                                  {
+                                    day: "numeric",
+                                    month: "long",
+                                    year: "numeric",
+                                  }
+                                )
+                              : "-"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-500/15 bg-[#2a1f3d] text-[#a78bfa]">
+                          <MapPin size={16} />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Lokasi
+                          </p>
+                          <p className="mt-0.5 truncate text-xs font-semibold text-slate-300">
+                            {item.location || item.venue || "-"}
+                          </p>
+                        </div>
+                      </div>
+
+                    </div>
+
+                    {/* GARIS PEMISAH */}
+                    <div className="my-5 border-t border-purple-500/15" />
+
+                    {/* HARGA */}
+                    <div className="mb-5">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        Mulai Dari
+                      </p>
+
+                      <p className="mt-1 text-xl font-black tracking-tight text-[#d8b4fe]">
+                        {formatRupiah(item.price)}
+                      </p>
+                    </div>
+
+                    {/* TOMBOL */}
+                    <div className="mt-auto flex gap-2">
+
                       <Link
                         href={`/customer/events/${item.concert_id}`}
-                        className="flex flex-1 items-center justify-center rounded-xl bg-[#241332] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#7136A5]"
+                        className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#4c2a8c] px-3 text-sm font-bold text-white shadow-md shadow-purple-950/20 transition-all duration-300 hover:bg-[#6d3fc9]"
                       >
+                        <Ticket size={16} />
                         Lihat Konser
+                        <ArrowUpRight size={15} />
                       </Link>
+
                       <button
                         onClick={() => removeFavorite(item.concert_id)}
-                        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-500 transition hover:border-rose-200 hover:bg-rose-500 hover:text-white"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-400 transition-all duration-300 hover:border-rose-500 hover:bg-rose-500 hover:text-white"
                         aria-label="Hapus favorit"
                         title="Hapus dari favorit"
                       >
-                        <Trash2 size={18} />
+                        <Trash2 size={17} />
                       </button>
+
                     </div>
+
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                </article>
+              );
+            })}
+
+          </div>
+        </>
       )}
     </div>
   );
